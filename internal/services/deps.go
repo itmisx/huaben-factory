@@ -1,0 +1,22 @@
+// Package services 是唯一被注册进 Wails 的一层，即前端 API 面。
+//
+// 分层纪律：Wails 会为 Service 的**所有导出方法**生成前端绑定，
+// 因此这里只放刻意设计过的 API，内部依赖一律用非导出字段持有。
+// 领域逻辑在 internal/orchestr 与 internal/pipeline，那两层不 import Wails，
+// 可脱离 GUI 单测，也便于日后加 CLI。
+package services
+
+import (
+	"huaben-factory/internal/orchestr"
+	"huaben-factory/internal/store"
+)
+
+// Deps 是各 Service 共享的依赖容器，在 bootstrap 时构造一次。
+type Deps struct {
+	Store *store.Store
+	Bus   *orchestr.Bus
+}
+
+func NewDeps(st *store.Store, bus *orchestr.Bus) *Deps {
+	return &Deps{Store: st, Bus: bus}
+}

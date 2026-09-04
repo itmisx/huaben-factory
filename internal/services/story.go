@@ -1,0 +1,263 @@
+package services
+
+import (
+	"context"
+	"strings"
+
+	"github.com/google/uuid"
+
+	"huaben-factory/internal/model"
+)
+
+// StoryService 管理二级单元 —— 剧集中的一话。
+type StoryService struct {
+	deps *Deps
+}
+
+func NewStoryService(d *Deps) *StoryService { return &StoryService{deps: d} }
+
+// ServiceStartup 清理强杀残留的 running 阶段。
+// 进程死掉时锁已释放但状态还停在 running，不清理的话该故事永远显示"运行中"。
+func (s *StoryService) ServiceStartup(_ context.Context, _ any) error {
+	for _, p := range s.deps.Store.ListProjects() {
+		for _, sum := range p.Stories {
+			_ = s.deps.Store.ResetRunningStages(p.ProjectID, sum.StoryID)
+		}
+	}
+	return nil
+}
+
+// StoryView 是工作台所需的全量快照。进入工作台时拉一次，其后靠事件增量更新。
+type StoryView struct {
+	ProjectID  string                      `json:"projectId"`
+	StoryID    string                      `json:"storyId"`
+	Title      string                      `json:"title"`
+	Episode    int                         `json:"episode"`
+	Topic      string                      `json:"topic"`
+	Script     string                      `json:"script"`
+	Status     model.StoryStatus           `json:"status"`
+	Stages     map[string]model.StageState `json:"stages"`
+	Storyboard *model.Storyboard           `json:"storyboard,omitempty"`
+	Error      string                      `json:"error,omitempty"`
+
+	// 派生字段：由后端算好交给前端，避免前后端两套判定逻辑
+	MaxReadyStage   int    `json:"maxReadyStage"`   // 超出此序号的步骤在 UI 上禁用
+	FirstIncomplete string `json:"firstIncomplete"` // 「运行到本步」的起点
+	Running         bool   `json:"running"`         // 为真时故事板与基本信息置只读
+}
+
+func storyView(st *model.Story) StoryView {
+	return StoryView{
+		ProjectID: st.ProjectID, StoryID: st.StoryID, Title: st.Title, Episode: st.Episode,
+		Topic: st.Topic, Script: st.Script, Status: st.Status, Stages: st.Stages,
+		Storyboard: st.Storyboard, Error: st.Error,
+		MaxReadyStage: st.MaxReadyStage(), FirstIncomplete: st.FirstIncomplete(), Running: st.Running(),
+	}
+}
+
+func (s *StoryService) Get(projectID, storyID string) (*StoryView, error) {
+	st, err := s.deps.Store.LoadStory(projectID, storyID)
+	if err != nil {
+		return nil, err
+	}
+	v := storyView(st)
+	return &v, nil
+}
+
+// CreateStoryIn 不含角色：角色表是编剧的产出而非用户输入（PRD FR-2.5b）。
+type CreateStoryIn struct {
+	Title       string `json:"title"`
+	Topic       string `json:"topic"`       // 一句话命题
+	Script      string `json:"script"`      // 或粘贴的现成脚本
+	DurationS   int    `json:"durationS"`   // 目标时长
+	AspectRatio string `json:"aspectRatio"` // 16:9 | 9:16
+	Style       string `json:"style"`       // whiteboard_bw | whiteboard_color
+}
+
+func (in CreateStoryIn) validate() error {
+	if strings.TrimSpace(in.Title) == "" {
+		return model.Errf(model.CodeInvalidInput, "故事标题不能为空")
+	}
+	if strings.TrimSpace(in.Topic) == "" && strings.TrimSpace(in.Script) == "" {
+		return model.Errf(model.CodeInvalidInput, "请填写一句话命题或粘贴脚本")
+	}
+	if in.AspectRatio != "" && in.AspectRatio != model.AspectLandscape && in.AspectRatio != model.AspectPortrait {
+		return model.Errf(model.CodeInvalidInput, "画幅取值非法：%s", in.AspectRatio)
+	}
+	return nil
+}
+
+func (s *StoryService) Create(projectID string, in CreateStoryIn) (*StoryView, error) {
+	if err := in.validate(); err != nil {
+		return nil, err
+	}
+	st, err := s.deps.Store.CreateStory(projectID, uuid.NewString(),
+		strings.TrimSpace(in.Title), strings.TrimSpace(in.Topic), strings.TrimSpace(in.Script))
+	if err != nil {
+		return nil, err
+	}
+	// 参数暂存于一个空 storyboard 骨架，编剧阶段会填充其余部分
+	st.Storyboard = &model.Storyboard{
+		Version: 1, Title: st.Title,
+		DurationTargetS: orDefault(in.DurationS, 60),
+		AspectRatio:     orDefaultStr(in.AspectRatio, model.AspectLandscape),
+		Style:           orDefaultStr(in.Style, model.StyleMono),
+	}
+	if err := s.deps.Store.SaveStory(st); err != nil {
+		return nil, err
+	}
+	s.deps.Bus.Status(projectID, st.StoryID, st.Status, "", 0, 0)
+	v := storyView(st)
+	return &v, nil
+}
+
+// UpdateStoryIn 是基本信息表单的入参，与新建共用同一组字段。
+type UpdateStoryIn = CreateStoryIn
+
+// Update 保存基本信息，并返回**被置为失效的阶段列表**供前端就地提示。
+// 不同字段的波及范围不同，这里是唯一的判定处——前端不得自行推断（PRD FR-8.2c）。
+func (s *StoryService) Update(projectID, storyID string, in UpdateStoryIn) (*StoryView, []string, error) {
+	if err := in.validate(); err != nil {
+		return nil, nil, err
+	}
+	st, err := s.deps.Store.LoadStory(projectID, storyID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if st.Running() {
+		return nil, nil, model.Errf(model.CodeConflict, "运行中不可编辑，请先终止")
+	}
+
+	invalidateFrom := ""
+	note := func(stage string) {
+		// 取更靠前的那个阶段：多字段同时改动时以影响最大的为准
+		if invalidateFrom == "" || stageIndex(stage) < stageIndex(invalidateFrom) {
+			invalidateFrom = stage
+		}
+	}
+	if strings.TrimSpace(in.Topic) != st.Topic || strings.TrimSpace(in.Script) != st.Script {
+		note(model.StageStoryboard) // 内容来源变了，整条重来
+	}
+	if sb := st.Storyboard; sb != nil {
+		if in.DurationS != 0 && in.DurationS != sb.DurationTargetS {
+			note(model.StageStoryboard) // 时长反推字数与格数，同样要重编
+		}
+		if in.AspectRatio != "" && in.AspectRatio != sb.AspectRatio {
+			note(model.StageImage) // 既有分镜尺寸不符，必须重新出图
+		}
+		if in.Style != "" && in.Style != sb.Style {
+			note(model.StageImage)
+		}
+	}
+
+	st.Title = strings.TrimSpace(in.Title)
+	st.Topic = strings.TrimSpace(in.Topic)
+	st.Script = strings.TrimSpace(in.Script)
+	if st.Storyboard != nil {
+		if in.DurationS != 0 {
+			st.Storyboard.DurationTargetS = in.DurationS
+		}
+		if in.AspectRatio != "" {
+			st.Storyboard.AspectRatio = in.AspectRatio
+		}
+		if in.Style != "" {
+			st.Storyboard.Style = in.Style
+		}
+		st.Storyboard.Title = st.Title
+	}
+
+	var invalidated []string
+	if invalidateFrom != "" {
+		invalidated = st.InvalidateFrom(invalidateFrom)
+		st.Status = statusFromStages(st)
+	}
+	if err := s.deps.Store.SaveStory(st); err != nil {
+		return nil, nil, err
+	}
+	s.deps.Bus.Status(projectID, storyID, st.Status, "", 0, 0)
+	v := storyView(st)
+	return &v, invalidated, nil
+}
+
+// Clone 复制故事板与参数，但**不复制产物**——新故事回到 draft 从头跑。
+// 这也是跨剧集"转移"的替代方案：故事目录物理隶属所属项目，不支持真正的移动。
+func (s *StoryService) Clone(projectID, storyID string) (*StoryView, error) {
+	src, err := s.deps.Store.LoadStory(projectID, storyID)
+	if err != nil {
+		return nil, err
+	}
+	dst, err := s.deps.Store.CreateStory(projectID, uuid.NewString(),
+		src.Title+"（副本）", src.Topic, src.Script)
+	if err != nil {
+		return nil, err
+	}
+	if src.Storyboard != nil {
+		sb := *src.Storyboard
+		sb.Panels = nil // 产物相关字段一并丢弃，避免指向源故事的文件
+		for _, p := range src.Storyboard.Panels {
+			p.ImageFile, p.ShowStartS, p.ShowDurationS = "", nil, nil
+			lines := make([]model.Line, len(p.Lines))
+			for i, l := range p.Lines {
+				l.AudioFile, l.DurationS, l.StartS = "", nil, nil
+				lines[i] = l
+			}
+			p.Lines = lines
+			sb.Panels = append(sb.Panels, p)
+		}
+		sb.Title = dst.Title
+		dst.Storyboard = &sb
+		dst.Stages[model.StageStoryboard] = model.StageDone
+		dst.Status = model.StatusStoryboardReady
+	}
+	if err := s.deps.Store.SaveStory(dst); err != nil {
+		return nil, err
+	}
+	s.deps.Bus.Status(projectID, dst.StoryID, dst.Status, "", 0, 0)
+	v := storyView(dst)
+	return &v, nil
+}
+
+func (s *StoryService) Delete(projectID, storyID string) error {
+	return s.deps.Store.DeleteStory(projectID, storyID)
+}
+
+// ── 辅助 ──
+
+func stageIndex(stage string) int {
+	for i, n := range model.StageOrder {
+		if n == stage {
+			return i
+		}
+	}
+	return len(model.StageOrder)
+}
+
+// statusFromStages 依阶段状态推导故事状态，保证两者不脱节。
+func statusFromStages(st *model.Story) model.StoryStatus {
+	switch {
+	case !st.Stage(model.StageStoryboard).Settled():
+		return model.StatusDraft
+	case !st.Stage(model.StageImage).Settled() || !st.Stage(model.StageAudio).Settled():
+		return model.StatusStoryboardReady
+	case !st.Stage(model.StageTiming).Settled():
+		return model.StatusAudioDone
+	case !st.Stage(model.StageCompose).Settled():
+		return model.StatusTimingReady
+	default:
+		return model.StatusDone
+	}
+}
+
+func orDefault(v, d int) int {
+	if v == 0 {
+		return d
+	}
+	return v
+}
+
+func orDefaultStr(v, d string) string {
+	if v == "" {
+		return d
+	}
+	return v
+}
