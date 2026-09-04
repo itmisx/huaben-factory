@@ -1,34 +1,36 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted } from 'vue'
 import SideBar from './components/SideBar.vue'
+import ProjectFormDialog from './components/dialogs/ProjectFormDialog.vue'
+import ProjectDeleteDialog from './components/dialogs/ProjectDeleteDialog.vue'
+import StoryCreateDialog from './components/dialogs/StoryCreateDialog.vue'
 import ProjectsView from './views/ProjectsView.vue'
 import StoriesView from './views/StoriesView.vue'
 import SettingsView from './views/SettingsView.vue'
 import WorkbenchView from './views/WorkbenchView.vue'
 import { nav, toasts, bootstrap } from './lib/store'
-
-const projectsView = ref<InstanceType<typeof ProjectsView> | null>(null)
-
-// 侧栏的「+」要能在任意页面唤起新建项目：先切到项目页，再让它开对话框。
-async function newProject() {
-  nav.view = 'projects'
-  await Promise.resolve()
-  projectsView.value?.openCreate()
-}
+import { dialog } from './lib/dialogs'
 
 onMounted(bootstrap)
 </script>
 
 <template>
   <div class="app">
-    <SideBar @new-project="newProject" />
+    <SideBar />
 
     <main class="main">
-      <ProjectsView v-if="nav.view === 'projects'" ref="projectsView" />
+      <ProjectsView v-if="nav.view === 'projects'" />
       <StoriesView v-else-if="nav.view === 'stories'" />
       <SettingsView v-else-if="nav.view === 'settings'" />
       <WorkbenchView v-else-if="nav.view === 'workbench'" />
     </main>
+
+    <!-- 对话框挂在这里而非各视图内：同一个「新建故事」侧栏与列表页都要能发起，
+         挂在视图里会随视图切换而消失，也会在三处各复制一份表单 -->
+    <ProjectFormDialog v-if="dialog.kind === 'project-create'" mode="create" />
+    <ProjectFormDialog v-else-if="dialog.kind === 'project-edit'" mode="edit" />
+    <ProjectDeleteDialog v-else-if="dialog.kind === 'project-delete'" />
+    <StoryCreateDialog v-else-if="dialog.kind === 'story-create'" />
 
     <div class="toasts">
       <div v-for="t in toasts" :key="t.id" class="toast" :class="t.kind">{{ t.text }}</div>

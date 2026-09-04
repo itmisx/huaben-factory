@@ -1,13 +1,24 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import FolderIcon from './FolderIcon.vue'
+import RowMenu from './RowMenu.vue'
 import StatusDot from './StatusDot.vue'
+import type { ProjectView } from '../../bindings/huaben-factory/internal/services/models'
+import { openProjectCreate, openProjectEdit, openProjectDelete, openStoryCreate } from '../lib/dialogs'
 import { storyStatus } from '../lib/format'
 import {
   nav, projects, ffmpeg, appInfo, expanded,
   goProjects, goWorkbench, goSettings, toggleProject,
 } from '../lib/store'
 
-const emit = defineEmits<{ newProject: [] }>()
+// 菜单展开时要把该行的操作按钮钉住，否则鼠标一移到弹层上，
+// 行的 hover 就失效、按钮消失，看起来像菜单凭空浮着。
+const menuOpenOn = ref('')
+
+function onMenu(p: ProjectView, key: string) {
+  if (key === 'rename') openProjectEdit(p)
+  else if (key === 'delete') openProjectDelete(p)
+}
 
 /** 章节序号补零：与设计稿一致，用等宽字体承载「机器产出的确定值」。 */
 function ep(n: number) {
@@ -28,7 +39,7 @@ function ep(n: number) {
     <div class="tree">
       <div class="tree-head">
         <span>项目</span>
-        <button class="add" title="新建项目" @click="emit('newProject')">+</button>
+        <button class="add" title="新建项目" @click="openProjectCreate">+</button>
       </div>
 
       <p v-if="!projects.length" class="empty note">尚无项目</p>
@@ -41,7 +52,17 @@ function ep(n: number) {
         >
           <FolderIcon :open="!!expanded[p.projectId]" />
           <span class="label">{{ p.name }}</span>
-          <span class="count mono">{{ p.stats.stories }}</span>
+          <div class="actions" :class="{ pinned: menuOpenOn === p.projectId }" @click.stop>
+            <RowMenu
+              :items="[
+                { key: 'rename', label: '重命名' },
+                { key: 'delete', label: '删除', danger: true },
+              ]"
+              @select="onMenu(p, $event)"
+              @open-change="menuOpenOn = $event ? p.projectId : ''"
+            />
+            <button class="add-story" title="新建故事" @click="openStoryCreate(p.projectId)">+</button>
+          </div>
         </div>
 
         <template v-if="expanded[p.projectId]">
@@ -117,7 +138,16 @@ aside {
 .row .label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row.hint { cursor: default; padding-left: 41px; height: 26px; }
 .row.hint:hover { background: transparent; }
-.count { font-size: 11px; color: var(--fg-3); }
+/* 行内操作：默认不占视觉重量，悬停或菜单展开时才出现 */
+.actions { display: flex; align-items: center; gap: 2px; opacity: 0; }
+.row.project:hover .actions,
+.actions.pinned { opacity: 1; }
+.add-story {
+  height: 22px; width: 22px; padding: 0; flex: none;
+  background: transparent; border: none; border-radius: 4px;
+  color: var(--fg-3); font-size: 15px; line-height: 1;
+}
+.add-story:hover { background: var(--line); color: var(--fg); }
 
 /* ── 一级：项目 ──
    一级条目是容器，点击即开合，因此不用左侧强调竖条——那是「当前正在看这一条」
