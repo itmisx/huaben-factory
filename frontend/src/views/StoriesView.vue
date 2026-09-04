@@ -9,12 +9,11 @@ import {
   nav, currentProject, goProjects, goWorkbench,
   refreshProject, attempt, toast,
 } from '../lib/store'
-import { openStoryCreate } from '../lib/dialogs'
+import { openStoryCreate, openStoryDelete, openStoryRename } from '../lib/dialogs'
 
 const p = computed(() => currentProject())
 const stories = computed(() => p.value?.stories ?? [])
 
-const removing = ref<StorySummary | null>(null)
 const busy = ref(false)
 
 function openCreate() {
@@ -29,17 +28,6 @@ async function clone(s: StorySummary) {
   toast(`已克隆为「${r.title}」`, 'ok')
 }
 
-async function submitDelete() {
-  if (!p.value || !removing.value || busy.value) return
-  busy.value = true
-  const r = await attempt(() => StoryService.Delete(p.value!.projectId, removing.value!.storyId))
-  busy.value = false
-  if (r === null) return
-  const name = removing.value.title
-  removing.value = null
-  await refreshProject(p.value.projectId)
-  toast(`已删除「${name}」`, 'ok')
-}
 
 async function reveal() {
   if (p.value) await attempt(() => SystemService.RevealInFolder(p.value!.workDir))
@@ -99,20 +87,14 @@ async function reveal() {
           <td class="mono note">{{ s.updatedAt }}</td>
           <td class="row-ops" @click.stop>
             <button class="ghost sm" @click="clone(s)">克隆</button>
-            <button class="danger sm" @click="removing = s">删除</button>
+            <button class="ghost sm" @click="openStoryRename(p.projectId, s)">重命名</button>
+            <button class="danger sm" @click="openStoryDelete(p.projectId, s)">删除</button>
           </td>
         </tr>
       </tbody>
     </table>
 
 
-    <Modal v-if="removing" title="删除故事" @close="removing = null">
-      <p class="sub">将删除「{{ removing.title }}」及其全部产物（分镜、语音、成片），不可撤销。</p>
-      <template #actions>
-        <button class="ghost" @click="removing = null">取消</button>
-        <button class="primary danger-fill" :disabled="busy" @click="submitDelete">删除</button>
-      </template>
-    </Modal>
   </div>
 </template>
 

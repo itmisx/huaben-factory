@@ -4,6 +4,8 @@ import SideBar from './components/SideBar.vue'
 import ProjectFormDialog from './components/dialogs/ProjectFormDialog.vue'
 import ProjectDeleteDialog from './components/dialogs/ProjectDeleteDialog.vue'
 import StoryCreateDialog from './components/dialogs/StoryCreateDialog.vue'
+import StoryRenameDialog from './components/dialogs/StoryRenameDialog.vue'
+import StoryDeleteDialog from './components/dialogs/StoryDeleteDialog.vue'
 import ProjectsView from './views/ProjectsView.vue'
 import StoriesView from './views/StoriesView.vue'
 import SettingsView from './views/SettingsView.vue'
@@ -31,6 +33,8 @@ onMounted(bootstrap)
     <ProjectFormDialog v-else-if="dialog.kind === 'project-edit'" mode="edit" />
     <ProjectDeleteDialog v-else-if="dialog.kind === 'project-delete'" />
     <StoryCreateDialog v-else-if="dialog.kind === 'story-create'" />
+    <StoryRenameDialog v-else-if="dialog.kind === 'story-rename'" />
+    <StoryDeleteDialog v-else-if="dialog.kind === 'story-delete'" />
 
     <div class="toasts">
       <div v-for="t in toasts" :key="t.id" class="toast" :class="t.kind">{{ t.text }}</div>

@@ -4,7 +4,11 @@ import FolderIcon from './FolderIcon.vue'
 import RowMenu from './RowMenu.vue'
 import StatusDot from './StatusDot.vue'
 import type { ProjectView } from '../../bindings/huaben-factory/internal/services/models'
-import { openProjectCreate, openProjectEdit, openProjectDelete, openStoryCreate } from '../lib/dialogs'
+import type { StorySummary } from '../../bindings/huaben-factory/internal/model/models'
+import {
+  openProjectCreate, openProjectEdit, openProjectDelete,
+  openStoryCreate, openStoryRename, openStoryDelete,
+} from '../lib/dialogs'
 import { storyStatus } from '../lib/format'
 import {
   nav, projects, ffmpeg, appInfo, expanded,
@@ -14,10 +18,21 @@ import {
 // 菜单展开时要把该行的操作按钮钉住，否则鼠标一移到弹层上，
 // 行的 hover 就失效、按钮消失，看起来像菜单凭空浮着。
 const menuOpenOn = ref('')
+const storyMenuOpenOn = ref('')
+
+const RENAME_DELETE = [
+  { key: 'rename', label: '重命名' },
+  { key: 'delete', label: '删除', danger: true },
+]
 
 function onMenu(p: ProjectView, key: string) {
   if (key === 'rename') openProjectEdit(p)
   else if (key === 'delete') openProjectDelete(p)
+}
+
+function onStoryMenu(projectId: string, st: StorySummary, key: string) {
+  if (key === 'rename') openStoryRename(projectId, st)
+  else if (key === 'delete') openStoryDelete(projectId, st)
 }
 
 /** 章节序号补零：与设计稿一致，用等宽字体承载「机器产出的确定值」。 */
@@ -54,10 +69,7 @@ function ep(n: number) {
           <span class="label">{{ p.name }}</span>
           <div class="actions" :class="{ pinned: menuOpenOn === p.projectId }" @click.stop>
             <RowMenu
-              :items="[
-                { key: 'rename', label: '重命名' },
-                { key: 'delete', label: '删除', danger: true },
-              ]"
+              :items="RENAME_DELETE"
               @select="onMenu(p, $event)"
               @open-change="menuOpenOn = $event ? p.projectId : ''"
             />
@@ -75,7 +87,18 @@ function ep(n: number) {
           >
             <span class="ep mono">{{ ep(s.episode) }}</span>
             <span class="label">{{ s.title }}</span>
-            <StatusDot :tone="storyStatus(s.status).tone" />
+            <!-- 状态点与「⋯」共用同一个定宽槽位：换成绝对定位会有 hover 抖动，
+                 各占一格又要多挤 15px，而侧栏只有 232px -->
+            <div class="trail" :class="{ pinned: storyMenuOpenOn === s.storyId }" @click.stop>
+              <StatusDot class="slot" :tone="storyStatus(s.status).tone" />
+              <div class="slot menu-slot">
+                <RowMenu
+                  :items="RENAME_DELETE"
+                  @select="onStoryMenu(p.projectId, s, $event)"
+                  @open-change="storyMenuOpenOn = $event ? s.storyId : ''"
+                />
+              </div>
+            </div>
           </div>
           <div v-if="!(p.stories ?? []).length" class="row hint note">该项目下尚无故事</div>
         </template>
@@ -167,6 +190,15 @@ aside {
 }
 .row.story.active { background: var(--card-hi); border-left-color: var(--accent); }
 .ep { font-size: 10px; color: var(--fg-3); width: 14px; flex: none; }
+
+/* 定宽槽位，两个子元素叠在同一格：默认显示状态点，悬停或菜单展开时换成「⋯」 */
+.trail { display: grid; width: 22px; flex: none; place-items: center; }
+.slot { grid-area: 1 / 1; }
+.menu-slot { opacity: 0; }
+.row.story:hover .slot:not(.menu-slot),
+.trail.pinned .slot:not(.menu-slot) { opacity: 0; }
+.row.story:hover .menu-slot,
+.trail.pinned .menu-slot { opacity: 1; }
 .row.story.active .ep { color: var(--accent); }
 
 footer { border-top: 1px solid var(--line); padding: 10px 8px 14px; }

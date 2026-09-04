@@ -4,6 +4,7 @@
 // 若各自内嵌一份表单，三处会各自漂移——「新建故事」的字段改一次要同步三遍。
 import { reactive } from 'vue'
 import type { ProjectView } from '../../bindings/huaben-factory/internal/services/models'
+import type { StorySummary } from '../../bindings/huaben-factory/internal/model/models'
 
 export type DialogKind =
   | 'none'
@@ -11,17 +12,21 @@ export type DialogKind =
   | 'project-edit'
   | 'project-delete'
   | 'story-create'
+  | 'story-rename'
+  | 'story-delete'
 
 export const dialog = reactive({
   kind: 'none' as DialogKind,
   projectId: '',
   project: null as ProjectView | null,
+  story: null as StorySummary | null,
 })
 
 export function closeDialog() {
   dialog.kind = 'none'
   dialog.projectId = ''
   dialog.project = null
+  dialog.story = null
 }
 
 export function openProjectCreate() {
@@ -47,4 +52,18 @@ export function openStoryCreate(projectId: string) {
   closeDialog()
   dialog.kind = 'story-create'
   dialog.projectId = projectId
+}
+
+export function openStoryRename(projectId: string, story: StorySummary) {
+  closeDialog()
+  dialog.kind = 'story-rename'
+  dialog.projectId = projectId
+  dialog.story = story
+}
+
+export function openStoryDelete(projectId: string, story: StorySummary) {
+  closeDialog()
+  dialog.kind = 'story-delete'
+  dialog.projectId = projectId
+  dialog.story = story
 }
