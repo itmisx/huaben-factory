@@ -7,6 +7,7 @@ import (
 
 	"huaben-factory/internal/ffbin"
 	"huaben-factory/internal/orchestr"
+	"huaben-factory/internal/provider/composer"
 	"huaben-factory/internal/provider/image"
 	"huaben-factory/internal/provider/text"
 	"huaben-factory/internal/provider/tts"
@@ -35,6 +36,11 @@ func bootstrap() (*services.Deps, error) {
 	}
 	if ff.Found {
 		prov.FfprobePath = ff.FfprobePath // 时长以实测为准
+		// 合成器依赖 ffmpeg 与中文字体；任一缺失则第⑤步不可用，
+		// 但①—④步照常工作（PRD FR-8.10b 的降级要求）
+		if c, err := composer.NewFFmpeg(ff.FfmpegPath, ff.PickVideoEncoder()); err == nil {
+			prov.Composer = c
+		}
 	}
 	runner := orchestr.NewRunner(st, bus, prov, orchestr.NewGates(2, 2))
 	return services.NewDeps(st, bus, runner), nil

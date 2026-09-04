@@ -10,6 +10,7 @@ import (
 
 	"huaben-factory/internal/model"
 	"huaben-factory/internal/pipeline"
+	composerprov "huaben-factory/internal/provider/composer"
 	imageprov "huaben-factory/internal/provider/image"
 	textprov "huaben-factory/internal/provider/text"
 	ttsprov "huaben-factory/internal/provider/tts"
@@ -18,9 +19,10 @@ import (
 
 // Providers 是编排器依赖的外部能力。全部接口化，fake 与真实实现可互换。
 type Providers struct {
-	Text  textprov.Provider
-	Image imageprov.Provider
-	TTS   ttsprov.Provider
+	Text     textprov.Provider
+	Image    imageprov.Provider
+	TTS      ttsprov.Provider
+	Composer composerprov.Provider
 	// FfprobePath 为空时跳过实测，退回 Provider 给的参考时长。
 	FfprobePath string
 }
@@ -375,14 +377,35 @@ func (r *Runner) runTiming(ctx context.Context, st *model.Story, dir string) err
 	return pipeline.WriteCaptions(dir, st.Storyboard)
 }
 
-// runCompose 目前是占位：真实的 ffmpeg 合成属 M3 范围。
+// runCompose 受本地闸约束（并发 1）：ffmpeg 编码是 CPU 独占的，
+// 多故事同时渲染会打满机器。
 func (r *Runner) runCompose(ctx context.Context, st *model.Story, dir string) error {
+	if r.prov.Composer == nil {
+		return model.Errf(model.CodeFfmpegMissing, "未配置合成器")
+	}
 	if err := r.gates.acquire(r.gates.Local, ctx); err != nil {
 		return nil
 	}
 	defer r.gates.release(r.gates.Local)
+
 	r.bus.Compose(ComposeEvent{StoryID: st.StoryID, State: "running", Progress: 0})
-	// TODO(M3): 帧渲染 + 单遍 filter_complex 合成
+	w, h := 1920, 1080
+	if st.Storyboard != nil && st.Storyboard.AspectRatio == model.AspectPortrait {
+		w, h = h, w
+	}
+	var lastPct int
+	_, err := r.prov.Composer.Compose(ctx, composerprov.Request{
+		Story: st, Dir: dir, Width: w, Height: h, FPS: 30, BurnSubs: true,
+	}, func(p float64) {
+		// 事件按 2% 粒度节流，避免高频事件淹没前端
+		if pct := int(p * 100); pct >= lastPct+2 || pct >= 100 {
+			lastPct = pct
+			r.bus.Compose(ComposeEvent{StoryID: st.StoryID, State: "running", Progress: p})
+		}
+	})
+	if err != nil {
+		return err
+	}
 	r.bus.Compose(ComposeEvent{StoryID: st.StoryID, State: "done", Progress: 1})
 	return nil
 }

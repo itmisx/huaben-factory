@@ -10,6 +10,7 @@ import (
 
 	"huaben-factory/internal/ffbin"
 	"huaben-factory/internal/model"
+	composerfake "huaben-factory/internal/provider/composer"
 	imagefake "huaben-factory/internal/provider/image"
 	textfake "huaben-factory/internal/provider/text"
 	ttsfake "huaben-factory/internal/provider/tts"
@@ -59,6 +60,7 @@ func setup(t *testing.T) (*store.Store, *Runner, *recorder) {
 	ff := ffbin.Detect(context.Background(), "")
 	prov := Providers{
 		Text: textfake.NewFake(), Image: imagefake.NewFake(), TTS: ttsfake.NewFake(),
+		Composer: composerfake.NewFake(), // 冒烟不依赖 ffmpeg；真实合成由 compose_test 覆盖
 	}
 	if ff.Found {
 		prov.FfprobePath = ff.FfprobePath
