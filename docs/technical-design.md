@@ -974,6 +974,20 @@ v3 用 [Task](https://taskfile.dev) 作构建系统，`wails3 build` / `wails3 p
 
 ### 7.1 常用命令
 
+日常开发用根目录的 `Makefile`（`make` 无参数看全部目标）：
+
+```bash
+make deps        # 装前端依赖
+make dev         # 热重载调试：改 Vue 即时生效，改 Go 自动重启
+make run         # 构建后直接运行，接近成品行为
+make doctor      # 各通道就绪度 + 不计费的连通性自检
+make demo        # 演示后端跑完整流水线到成片，不联网不计费
+make check       # 提交前：格式化 + vet + vue-tsc + 单测
+```
+
+Makefile 只是把最常用的几条包一层，底层构建仍由 wails3 的 Taskfile 承担
+（`build/` 下按平台分文件）。需要打包、签名、交叉编译时直接用下面的原始命令：
+
 ```bash
 wails3 doctor                      # 环境体检
 wails3 dev                         # 开发模式（热重载，自动重生成 bindings）

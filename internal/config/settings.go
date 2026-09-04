@@ -256,3 +256,14 @@ func (s *Settings) Masked() map[string]string {
 	}
 	return out
 }
+
+// Override 只改内存中的这份配置快照，不写 settings.json。
+// 供命令行的临时开关使用——改文件再还原的做法一旦中途中断（Ctrl-C、崩溃），
+// 就会把用户的真实配置永久留在临时态。
+func (s *Settings) Override(kv map[string]string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k, v := range kv {
+		s.values[k] = v
+	}
+}

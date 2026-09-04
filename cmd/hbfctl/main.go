@@ -7,6 +7,8 @@
 //	hbfctl doctor              查看配置就绪度并逐条做连通性自检
 //	hbfctl secret <键>          从标准输入读取密钥写入钥匙串（不进 shell 历史）
 //	hbfctl run "<主题>"         跑一条故事直到成片，实时打印各阶段进度
+//	hbfctl -demo run "<主题>"   同上，但强制走演示后端：不联网、不计费
+//	hbfctl -force run "<主题>"  忽略已完成状态从头重跑
 package main
 
 import (
@@ -25,6 +27,13 @@ import (
 	"huaben-factory/internal/model"
 	"huaben-factory/internal/orchestr"
 	"huaben-factory/internal/store"
+)
+
+// demo 强制三条通道走演示后端。做成内存里的覆盖而非改 settings.json，
+// 是因为改文件再还原一旦中途失败（Ctrl-C、崩溃）就会把用户的真实配置留在演示态。
+var (
+	demo  = flag.Bool("demo", false, "强制走演示后端：不联网、不计费，用于验证链路本身")
+	force = flag.Bool("force", false, "忽略已完成状态，从头重跑（否则只续跑未完成的阶段）")
 )
 
 func main() {
@@ -62,6 +71,11 @@ func usage() {
                            键：deepseek_api_key | ark_api_key | ark_gateway_key
   hbfctl run "<主题>"      跑一条故事直到成片
 
+选项：
+  -demo                    强制走演示后端（不联网、不计费），用于验证链路本身。
+                           仅在内存中生效，不会改动 settings.json。
+  -force                   忽略已完成状态，从头重跑。默认只续跑未完成的阶段。
+
 数据目录与 GUI 共用 ~/.huaben-factory，此处配好的凭据 GUI 直接可用。
 `)
 }
@@ -75,6 +89,14 @@ func open() (*store.Store, *config.Settings, *orchestr.Runner, *orchestr.Bus, er
 	cfg := config.New(paths)
 	if err := cfg.Load(); err != nil {
 		return nil, nil, nil, nil, err
+	}
+	if *demo {
+		// 只改内存中的这份快照，不落盘
+		cfg.Override(map[string]string{
+			config.KeyTextBackend:  "fake",
+			config.KeyImageBackend: "fake",
+			config.KeyTTSEngine:    "fake",
+		})
 	}
 	st := store.New(paths)
 	if err := st.Load(); err != nil {
@@ -273,7 +295,7 @@ func run(topic string) error {
 		_ = runner.Cancel(storyID)
 	}()
 
-	if err := runner.Run(projectID, storyID, orchestr.RunRequest{}); err != nil {
+	if err := runner.Run(projectID, storyID, orchestr.RunRequest{Force: *force}); err != nil {
 		return err
 	}
 	for runner.IsRunning(storyID) {
