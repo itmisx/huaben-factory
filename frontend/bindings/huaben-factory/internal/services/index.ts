@@ -15,6 +15,7 @@ export type {
     CreateProjectIn,
     CreateStoryIn,
     ProjectView,
+    RegenOpt,
     StoryView,
     UpdateProjectIn,
     UpdateStoryIn

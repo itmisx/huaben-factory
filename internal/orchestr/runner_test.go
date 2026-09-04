@@ -1,0 +1,242 @@
+package orchestr
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"huaben-factory/internal/ffbin"
+	"huaben-factory/internal/model"
+	imagefake "huaben-factory/internal/provider/image"
+	textfake "huaben-factory/internal/provider/text"
+	ttsfake "huaben-factory/internal/provider/tts"
+	"huaben-factory/internal/store"
+)
+
+// recorder 收集事件，用于断言编排过程而非只看最终产物。
+type recorder struct {
+	mu     chan struct{}
+	topics []string
+	kinds  map[string]int
+}
+
+func newRecorder() *recorder {
+	return &recorder{mu: make(chan struct{}, 1), kinds: map[string]int{}}
+}
+
+func (r *recorder) Emit(topic string, data any) {
+	r.mu <- struct{}{}
+	defer func() { <-r.mu }()
+	r.topics = append(r.topics, topic)
+	switch v := data.(type) {
+	case StageEvent:
+		r.kinds["stage:"+v.Stage+":"+string(v.State)]++
+	case PanelEvent:
+		r.kinds["panel:"+v.State]++
+	case LineEvent:
+		r.kinds["line:"+v.State]++
+	case ComposeEvent:
+		r.kinds["compose:"+v.State]++
+	case StoryStatusEvent:
+		r.kinds["status:"+string(v.Status)]++
+	}
+}
+
+func setup(t *testing.T) (*store.Store, *Runner, *recorder) {
+	t.Helper()
+	st := store.New(store.NewPathsAt(t.TempDir()))
+	if err := st.Load(); err != nil {
+		t.Fatal(err)
+	}
+	rec := newRecorder()
+	bus := NewBus()
+	bus.SetEmitter(rec)
+
+	// ffprobe 可用时走实测路径，不可用则退回 Provider 的参考时长
+	ff := ffbin.Detect(context.Background(), "")
+	prov := Providers{
+		Text: textfake.NewFake(), Image: imagefake.NewFake(), TTS: ttsfake.NewFake(),
+	}
+	if ff.Found {
+		prov.FfprobePath = ff.FfprobePath
+	}
+	return st, NewRunner(st, bus, prov, NewGates(2, 2)), rec
+}
+
+func waitIdle(t *testing.T, r *Runner, storyID string) {
+	t.Helper()
+	for i := 0; i < 200; i++ {
+		if !r.IsRunning(storyID) {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatal("等待运行结束超时")
+}
+
+// 不联网、不计费的全链路：命题 → 分镜 → 出图 → 配音 → 时间轴 → 合成。
+func TestRun_全链路冒烟(t *testing.T) {
+	st, runner, rec := setup(t)
+	p, err := st.CreateProject("p1", "科普系列", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	story, err := st.CreateStory("p1", "s1", "光合作用是什么", "用白板漫画讲光合作用", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	story.Storyboard = &model.Storyboard{Version: 1, DurationTargetS: 18,
+		AspectRatio: model.AspectLandscape, Style: model.StyleMono}
+	if err := st.SaveStory(story); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := runner.Run("p1", "s1", RunRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, runner, "s1")
+
+	got, err := st.LoadStory("p1", "s1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != model.StatusDone {
+		t.Fatalf("状态 = %s，期望 done；error=%s", got.Status, got.Error)
+	}
+	for _, stage := range model.StageOrder {
+		if !got.Stage(stage).Settled() {
+			t.Errorf("阶段 %s = %s，期望已产出", stage, got.Stage(stage))
+		}
+	}
+
+	dir := store.StoryDir(p.WorkDir, "s1")
+	// 产物必须是真实文件：空文件会让冒烟"跑通"却掩盖真实链路的问题
+	for i := range got.Storyboard.Panels {
+		pn := got.Storyboard.Panels[i]
+		if pn.ImageFile == "" {
+			t.Fatalf("%s 未回填 image_file", pn.PanelID)
+		}
+		fi, err := os.Stat(filepath.Join(dir, pn.ImageFile))
+		if err != nil || fi.Size() < 100 {
+			t.Errorf("%s 的图片不是有效文件：%v", pn.PanelID, err)
+		}
+		if pn.Seed == nil || *pn.Seed == 0 {
+			t.Errorf("%s 未回写 seed，无法复现", pn.PanelID)
+		}
+		for j, ln := range pn.Lines {
+			if ln.AudioFile == "" || ln.DurationS == nil || *ln.DurationS <= 0 {
+				t.Errorf("%s/%d 音频或时长缺失", pn.PanelID, j)
+			}
+			if ln.StartS == nil {
+				t.Errorf("%s/%d 未填时间轴起点", pn.PanelID, j)
+			}
+		}
+	}
+	for _, f := range []string{"subtitle.srt", "captions.json"} {
+		if !store.Exists(filepath.Join(dir, f)) {
+			t.Errorf("缺少产物 %s", f)
+		}
+	}
+
+	// 事件：五个阶段各有 done，逐格逐句事件齐全
+	for _, stage := range model.StageOrder {
+		if rec.kinds["stage:"+stage+":done"] == 0 {
+			t.Errorf("缺少 %s 阶段的 done 事件", stage)
+		}
+	}
+	if rec.kinds["panel:done"] != len(got.Storyboard.Panels) {
+		t.Errorf("panel:done 事件数 = %d，期望 %d", rec.kinds["panel:done"], len(got.Storyboard.Panels))
+	}
+	if rec.kinds["status:done"] == 0 {
+		t.Error("缺少终态的全局状态广播")
+	}
+	// 全局主题必须被用到，否则侧栏无法反映未打开故事的状态
+	hasGlobal := false
+	for _, tp := range rec.topics {
+		if tp == TopicStoryStatus {
+			hasGlobal = true
+		}
+	}
+	if !hasGlobal {
+		t.Error("未向 app:story-status 广播")
+	}
+}
+
+func TestRun_同一故事不允许并发(t *testing.T) {
+	st, runner, _ := setup(t)
+	st.CreateProject("p1", "科普", "", "")
+	story, _ := st.CreateStory("p1", "s1", "标题", "命题", "")
+	story.Storyboard = &model.Storyboard{Version: 1, DurationTargetS: 60}
+	st.SaveStory(story)
+
+	if err := runner.Run("p1", "s1", RunRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	err := runner.Run("p1", "s1", RunRequest{})
+	if err == nil {
+		t.Fatal("第二次 Run 应被拒绝")
+	}
+	if ae, ok := err.(*model.AppError); !ok || ae.Code != model.CodeConflict {
+		t.Errorf("期望 CONFLICT，实际 %v", err)
+	}
+	waitIdle(t, runner, "s1")
+}
+
+func TestRun_取消不产生失败态(t *testing.T) {
+	st, runner, _ := setup(t)
+	st.CreateProject("p1", "科普", "", "")
+	story, _ := st.CreateStory("p1", "s1", "标题", "命题", "")
+	story.Storyboard = &model.Storyboard{Version: 1, DurationTargetS: 120}
+	st.SaveStory(story)
+
+	runner.Run("p1", "s1", RunRequest{})
+	time.Sleep(20 * time.Millisecond)
+	_ = runner.Cancel("s1")
+	waitIdle(t, runner, "s1")
+
+	got, _ := st.LoadStory("p1", "s1")
+	// 取消是用户意图，不该留下 failed
+	for _, stage := range model.StageOrder {
+		if got.Stage(stage) == model.StageFailed {
+			t.Errorf("取消后阶段 %s 不应为 failed", stage)
+		}
+	}
+	if got.Running() {
+		t.Error("取消后不应仍有 running 阶段")
+	}
+}
+
+func TestRun_单格重跑只动该格(t *testing.T) {
+	st, runner, _ := setup(t)
+	p, _ := st.CreateProject("p1", "科普", "", "")
+	story, _ := st.CreateStory("p1", "s1", "标题", "命题", "")
+	story.Storyboard = &model.Storyboard{Version: 1, DurationTargetS: 18}
+	st.SaveStory(story)
+	runner.Run("p1", "s1", RunRequest{})
+	waitIdle(t, runner, "s1")
+
+	dir := store.StoryDir(p.WorkDir, "s1")
+	before, _ := st.LoadStory("p1", "s1")
+	target := before.Storyboard.Panels[1].PanelID
+	otherPath := filepath.Join(dir, before.Storyboard.Panels[0].ImageFile)
+	otherInfo, _ := os.Stat(otherPath)
+
+	time.Sleep(1100 * time.Millisecond) // 让 mtime 可区分
+	if err := runner.Run("p1", "s1", RunRequest{
+		Stages: []string{model.StageImage}, Panels: []string{target}, Force: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, runner, "s1")
+
+	afterOther, _ := os.Stat(otherPath)
+	if !afterOther.ModTime().Equal(otherInfo.ModTime()) {
+		t.Error("单格重跑不应改动其它格的产物")
+	}
+	if !strings.Contains(target, "p") {
+		t.Fatal("目标格标识异常")
+	}
+}

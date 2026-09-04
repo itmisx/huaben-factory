@@ -72,6 +72,19 @@ export interface ProjectView {
 }
 
 /**
+ * RegenOpt 是重绘弹层的入参。
+ */
+export interface RegenOpt {
+    "promptOverride": string;
+    "seed": number | null;
+
+    /**
+     * 写回故事板，还是仅本次生效
+     */
+    "persist": boolean;
+}
+
+/**
  * StoryView 是工作台所需的全量快照。进入工作台时拉一次，其后靠事件增量更新。
  */
 export interface StoryView {

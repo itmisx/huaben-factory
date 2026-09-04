@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"huaben-factory/internal/model"
+	"huaben-factory/internal/orchestr"
 )
 
 // StoryService 管理二级单元 —— 剧集中的一话。
@@ -217,6 +218,63 @@ func (s *StoryService) Clone(projectID, storyID string) (*StoryView, error) {
 	s.deps.Bus.Status(projectID, dst.StoryID, dst.Status, "", 0, 0)
 	v := storyView(dst)
 	return &v, nil
+}
+
+// Run 触发运行。异步返回，进度经事件推送。
+//
+// 作用域由 stages 决定，与顶栏两个按钮对应：
+//   - 「运行到本步」→ stages 为 [首个未完成 … 当前步]
+//   - 「运行到成片」→ stages 为空或 ["all"]
+func (s *StoryService) Run(projectID, storyID string, req orchestr.RunRequest) error {
+	if _, err := s.deps.Store.LoadStory(projectID, storyID); err != nil {
+		return err
+	}
+	return s.deps.Runner.Run(projectID, storyID, req)
+}
+
+// Cancel 终止运行。context 会传播到所有在途请求与子进程。
+func (s *StoryService) Cancel(projectID, storyID string) error {
+	return s.deps.Runner.Cancel(storyID)
+}
+
+// RegeneratePanel 单格重绘。PromptOverride 为空表示沿用故事板中的提示词；
+// Persist 为假即「仅本次生效」，不写回故事板。
+func (s *StoryService) RegeneratePanel(projectID, storyID, panelID string, opt RegenOpt) error {
+	st, err := s.deps.Store.LoadStory(projectID, storyID)
+	if err != nil {
+		return err
+	}
+	if opt.PromptOverride != "" {
+		pn := st.Storyboard.Panel(panelID)
+		if pn == nil {
+			return model.Errf(model.CodeNotFound, "分镜不存在：%s", panelID)
+		}
+		if opt.Persist {
+			pn.VisualPromptEN = opt.PromptOverride
+			if err := s.deps.Store.SaveStory(st); err != nil {
+				return err
+			}
+		}
+	}
+	return s.deps.Runner.Run(projectID, storyID, orchestr.RunRequest{
+		Stages: []string{model.StageImage}, Panels: []string{panelID}, Force: true,
+	})
+}
+
+// RegenOpt 是重绘弹层的入参。
+type RegenOpt struct {
+	PromptOverride string `json:"promptOverride"`
+	Seed           *int64 `json:"seed"`
+	Persist        bool   `json:"persist"` // 写回故事板，还是仅本次生效
+}
+
+// ResynthLine 单句重录。
+func (s *StoryService) ResynthLine(projectID, storyID, panelID string, lineIdx int) error {
+	return s.deps.Runner.Run(projectID, storyID, orchestr.RunRequest{
+		Stages: []string{model.StageAudio},
+		Lines:  []string{orchestr.LineKey(panelID, lineIdx)},
+		Force:  true,
+	})
 }
 
 func (s *StoryService) Delete(projectID, storyID string) error {

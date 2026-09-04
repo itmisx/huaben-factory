@@ -13,10 +13,11 @@ import (
 
 // Deps 是各 Service 共享的依赖容器，在 bootstrap 时构造一次。
 type Deps struct {
-	Store *store.Store
-	Bus   *orchestr.Bus
+	Store  *store.Store
+	Bus    *orchestr.Bus
+	Runner *orchestr.Runner
 }
 
-func NewDeps(st *store.Store, bus *orchestr.Bus) *Deps {
-	return &Deps{Store: st, Bus: bus}
+func NewDeps(st *store.Store, bus *orchestr.Bus, runner *orchestr.Runner) *Deps {
+	return &Deps{Store: st, Bus: bus, Runner: runner}
 }

@@ -1,0 +1,400 @@
+package orchestr
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"sync"
+
+	"golang.org/x/sync/errgroup"
+
+	"huaben-factory/internal/model"
+	"huaben-factory/internal/pipeline"
+	imageprov "huaben-factory/internal/provider/image"
+	textprov "huaben-factory/internal/provider/text"
+	ttsprov "huaben-factory/internal/provider/tts"
+	"huaben-factory/internal/store"
+)
+
+// Providers 是编排器依赖的外部能力。全部接口化，fake 与真实实现可互换。
+type Providers struct {
+	Text  textprov.Provider
+	Image imageprov.Provider
+	TTS   ttsprov.Provider
+	// FfprobePath 为空时跳过实测，退回 Provider 给的参考时长。
+	FfprobePath string
+}
+
+// Gates 是并发闸。生图与语音是网络 I/O，可小并发；
+// 本地重活（ffmpeg 编码）必须串行，否则多故事同时渲染会打满机器。
+type Gates struct {
+	Image chan struct{}
+	TTS   chan struct{}
+	Local chan struct{}
+}
+
+func NewGates(image, tts int) *Gates {
+	mk := func(n int) chan struct{} {
+		if n < 1 {
+			n = 1
+		}
+		return make(chan struct{}, n)
+	}
+	return &Gates{Image: mk(image), TTS: mk(tts), Local: mk(1)}
+}
+
+func (g *Gates) acquire(ch chan struct{}, ctx context.Context) error {
+	select {
+	case ch <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (g *Gates) release(ch chan struct{}) { <-ch }
+
+// RunRequest 描述一次运行的范围。
+type RunRequest struct {
+	Stages []string `json:"stages"` // 空或 ["all"] 表示跑到成片
+	Panels []string `json:"panels"` // 仅重跑这些格
+	Lines  []string `json:"lines"`  // "p02/0" 形式
+	Force  bool     `json:"force"`  // 忽略已完成状态
+}
+
+// Runner 是阶段状态机。同一故事同刻只允许一个 run。
+type Runner struct {
+	store *store.Store
+	bus   *Bus
+	prov  Providers
+	gates *Gates
+
+	mu      sync.Mutex
+	running map[string]context.CancelFunc // storyID → 取消
+}
+
+func NewRunner(st *store.Store, bus *Bus, prov Providers, gates *Gates) *Runner {
+	return &Runner{store: st, bus: bus, prov: prov, gates: gates,
+		running: map[string]context.CancelFunc{}}
+}
+
+// Run 异步执行。返回后台已启动，进度经事件推送。
+func (r *Runner) Run(projectID, storyID string, req RunRequest) error {
+	r.mu.Lock()
+	if _, busy := r.running[storyID]; busy {
+		r.mu.Unlock()
+		return model.Errf(model.CodeConflict, "该故事已有任务在运行")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	r.running[storyID] = cancel
+	r.mu.Unlock()
+
+	go func() {
+		defer func() {
+			r.mu.Lock()
+			delete(r.running, storyID)
+			r.mu.Unlock()
+			cancel()
+		}()
+		if err := r.run(ctx, projectID, storyID, req); err != nil && ctx.Err() == nil {
+			r.bus.Error(storyID, err)
+		}
+	}()
+	return nil
+}
+
+// Cancel 取消在跑的 run。context 会传播到所有在途 HTTP 请求与子进程。
+func (r *Runner) Cancel(storyID string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	cancel, ok := r.running[storyID]
+	if !ok {
+		return model.Errf(model.CodeNotFound, "该故事没有正在运行的任务")
+	}
+	cancel()
+	return nil
+}
+
+func (r *Runner) IsRunning(storyID string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	_, ok := r.running[storyID]
+	return ok
+}
+
+// targets 解析本次要跑的阶段：默认从首个未完成阶段跑到成片。
+func targets(st *model.Story, req RunRequest) []string {
+	if len(req.Stages) > 0 && req.Stages[0] != "all" {
+		return req.Stages
+	}
+	start := st.FirstIncomplete()
+	if req.Force || start == "" {
+		return model.StageOrder
+	}
+	for i, n := range model.StageOrder {
+		if n == start {
+			return model.StageOrder[i:]
+		}
+	}
+	return model.StageOrder
+}
+
+func (r *Runner) run(ctx context.Context, projectID, storyID string, req RunRequest) error {
+	st, err := r.store.LoadStory(projectID, storyID)
+	if err != nil {
+		return err
+	}
+	p, err := r.store.Project(projectID)
+	if err != nil {
+		return err
+	}
+	dir := store.StoryDir(p.WorkDir, storyID)
+
+	for _, stage := range targets(st, req) {
+		if err := ctx.Err(); err != nil {
+			return nil // 取消不算错误
+		}
+		// 缓存/已完成则跳过，但显式重跑（Force 或指定了 panels/lines）除外
+		if !req.Force && len(req.Panels) == 0 && len(req.Lines) == 0 && st.Stage(stage).Settled() {
+			continue
+		}
+		if !st.StageReady(stage) {
+			break // 前置未满足，停在这里而非报错
+		}
+
+		r.setStage(st, stage, model.StageRunning)
+		var stageErr error
+		switch stage {
+		case model.StageStoryboard:
+			stageErr = r.runStoryboard(ctx, st)
+		case model.StageImage:
+			stageErr = r.runImage(ctx, st, dir, req.Panels)
+		case model.StageAudio:
+			stageErr = r.runAudio(ctx, st, dir, req.Lines)
+		case model.StageTiming:
+			stageErr = r.runTiming(ctx, st, dir)
+		case model.StageCompose:
+			stageErr = r.runCompose(ctx, st, dir)
+		}
+		if ctx.Err() != nil {
+			r.setStage(st, stage, model.StagePending)
+			return nil
+		}
+		if stageErr != nil {
+			r.setStage(st, stage, model.StageFailed)
+			st.Status = model.StatusPartial
+			st.Error = stageErr.Error()
+			_ = r.store.SaveStory(st)
+			r.bus.Status(projectID, storyID, st.Status, stage, 0, 0)
+			return stageErr
+		}
+		r.setStage(st, stage, model.StageDone)
+	}
+
+	st.Status = statusOf(st)
+	st.Error = ""
+	if err := r.store.SaveStory(st); err != nil {
+		return err
+	}
+	r.bus.Status(projectID, storyID, st.Status, "", 0, 0)
+	return nil
+}
+
+func (r *Runner) setStage(st *model.Story, stage string, state model.StageState) {
+	st.Stages[stage] = state
+	_ = r.store.SaveStory(st)
+	r.bus.Stage(st.StoryID, stage, state)
+}
+
+func statusOf(st *model.Story) model.StoryStatus {
+	switch {
+	case !st.Stage(model.StageStoryboard).Settled():
+		return model.StatusDraft
+	case !st.Stage(model.StageImage).Settled() || !st.Stage(model.StageAudio).Settled():
+		return model.StatusStoryboardReady
+	case !st.Stage(model.StageTiming).Settled():
+		return model.StatusAudioDone
+	case !st.Stage(model.StageCompose).Settled():
+		return model.StatusTimingReady
+	default:
+		return model.StatusDone
+	}
+}
+
+// ── 各阶段 ──
+
+func (r *Runner) runStoryboard(ctx context.Context, st *model.Story) error {
+	in := textprov.Input{Topic: st.Topic, Script: st.Script, DurationTargetS: 60}
+	if st.Storyboard != nil {
+		in.DurationTargetS = st.Storyboard.DurationTargetS
+		in.AspectRatio, in.Style = st.Storyboard.AspectRatio, st.Storyboard.Style
+	}
+	sb, err := r.prov.Text.GenerateStoryboard(ctx, in)
+	if err != nil {
+		return err
+	}
+	if st.Title != "" {
+		sb.Title = st.Title
+	}
+	st.Storyboard = sb
+	return nil
+}
+
+func (r *Runner) runImage(ctx context.Context, st *model.Story, dir string, only []string) error {
+	sb := st.Storyboard
+	if sb == nil {
+		return model.Errf(model.CodeSchemaInvalid, "缺少故事板")
+	}
+	w, h := 768, 576
+	if sb.AspectRatio == model.AspectPortrait {
+		w, h = h, w
+	}
+	sel := selection(only)
+
+	g, gctx := errgroup.WithContext(ctx)
+	var mu sync.Mutex
+	var failed int
+	for i := range sb.Panels {
+		i := i
+		pn := &sb.Panels[i]
+		if !sel(pn.PanelID) {
+			continue
+		}
+		g.Go(func() error {
+			if err := r.gates.acquire(r.gates.Image, gctx); err != nil {
+				return nil
+			}
+			defer r.gates.release(r.gates.Image)
+
+			r.bus.Panel(PanelEvent{StoryID: st.StoryID, PanelID: pn.PanelID, State: "running"})
+			out := filepath.Join(dir, "panels", pn.PanelID+".png")
+			seed := int64(0)
+			if pn.Seed != nil {
+				seed = *pn.Seed
+			}
+			res, err := r.prov.Image.GeneratePanel(gctx, imageprov.Request{
+				PromptEN: pn.VisualPromptEN, Negative: pn.NegativePrompt,
+				Width: w, Height: h, Seed: seed, OutPath: out,
+			})
+			if err != nil {
+				// 单格失败不中断整条流水线（PRD FR-7.6）
+				mu.Lock()
+				failed++
+				mu.Unlock()
+				r.bus.Panel(PanelEvent{StoryID: st.StoryID, PanelID: pn.PanelID,
+					State: "failed", Error: err.Error()})
+				return nil
+			}
+			mu.Lock()
+			pn.ImageFile = filepath.Join("panels", pn.PanelID+".png")
+			pn.ImageBackend = res.Backend
+			pn.Seed = &res.SeedUsed
+			mu.Unlock()
+			r.bus.Panel(PanelEvent{StoryID: st.StoryID, PanelID: pn.PanelID, State: "done",
+				Seed: &res.SeedUsed})
+			return nil
+		})
+	}
+	_ = g.Wait()
+	if failed > 0 {
+		return model.Errf(model.CodeInternal, "%d 格出图失败", failed)
+	}
+	return nil
+}
+
+func (r *Runner) runAudio(ctx context.Context, st *model.Story, dir string, only []string) error {
+	sb := st.Storyboard
+	if sb == nil {
+		return model.Errf(model.CodeSchemaInvalid, "缺少故事板")
+	}
+	sel := selection(only)
+
+	g, gctx := errgroup.WithContext(ctx)
+	var mu sync.Mutex
+	var failed int
+	for pi := range sb.Panels {
+		for li := range sb.Panels[pi].Lines {
+			pi, li := pi, li
+			pn, ln := &sb.Panels[pi], &sb.Panels[pi].Lines[li]
+			key := LineKey(pn.PanelID, li)
+			if !sel(key) {
+				continue
+			}
+			g.Go(func() error {
+				if err := r.gates.acquire(r.gates.TTS, gctx); err != nil {
+					return nil
+				}
+				defer r.gates.release(r.gates.TTS)
+
+				r.bus.Line(LineEvent{StoryID: st.StoryID, LineKey: key, State: "running"})
+				rel := filepath.Join("audio", fmt.Sprintf("%s_%s_%d.wav", ln.Speaker, pn.PanelID, li))
+				out := filepath.Join(dir, rel)
+				voice := ln.Speaker
+				if c := sb.Character(ln.Speaker); c != nil && c.VoiceID != "" {
+					voice = c.VoiceID
+				}
+				res, err := r.prov.TTS.Synthesize(gctx, ttsprov.Request{
+					Text: ln.Text, VoiceID: voice, Speed: 1.0, OutPath: out,
+				})
+				if err != nil {
+					mu.Lock()
+					failed++
+					mu.Unlock()
+					r.bus.Line(LineEvent{StoryID: st.StoryID, LineKey: key,
+						State: "failed", Error: err.Error()})
+					return nil
+				}
+				// 时长以 ffprobe 实测为准，Provider 给的只是参考值
+				d := res.DurationS
+				if r.prov.FfprobePath != "" {
+					if probed, perr := pipeline.ProbeDuration(gctx, r.prov.FfprobePath, out); perr == nil {
+						d = probed
+					}
+				}
+				mu.Lock()
+				ln.AudioFile = rel
+				ln.DurationS = &d
+				mu.Unlock()
+				r.bus.Line(LineEvent{StoryID: st.StoryID, LineKey: key, State: "done", DurationS: &d})
+				return nil
+			})
+		}
+	}
+	_ = g.Wait()
+	if failed > 0 {
+		return model.Errf(model.CodeInternal, "%d 句合成失败", failed)
+	}
+	return nil
+}
+
+func (r *Runner) runTiming(ctx context.Context, st *model.Story, dir string) error {
+	pipeline.BuildTimeline(st.Storyboard)
+	if err := pipeline.WriteSRT(dir, st.Storyboard); err != nil {
+		return err
+	}
+	return pipeline.WriteCaptions(dir, st.Storyboard)
+}
+
+// runCompose 目前是占位：真实的 ffmpeg 合成属 M3 范围。
+func (r *Runner) runCompose(ctx context.Context, st *model.Story, dir string) error {
+	if err := r.gates.acquire(r.gates.Local, ctx); err != nil {
+		return nil
+	}
+	defer r.gates.release(r.gates.Local)
+	r.bus.Compose(ComposeEvent{StoryID: st.StoryID, State: "running", Progress: 0})
+	// TODO(M3): 帧渲染 + 单遍 filter_complex 合成
+	r.bus.Compose(ComposeEvent{StoryID: st.StoryID, State: "done", Progress: 1})
+	return nil
+}
+
+// selection 返回一个判定器：only 为空时全选，否则只选列表内的。
+func selection(only []string) func(string) bool {
+	if len(only) == 0 {
+		return func(string) bool { return true }
+	}
+	set := make(map[string]bool, len(only))
+	for _, k := range only {
+		set[k] = true
+	}
+	return func(k string) bool { return set[k] }
+}

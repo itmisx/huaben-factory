@@ -1,9 +1,15 @@
 package main
 
 import (
+	"context"
+
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"huaben-factory/internal/ffbin"
 	"huaben-factory/internal/orchestr"
+	"huaben-factory/internal/provider/image"
+	"huaben-factory/internal/provider/text"
+	"huaben-factory/internal/provider/tts"
 	"huaben-factory/internal/services"
 	"huaben-factory/internal/store"
 )
@@ -16,7 +22,22 @@ func bootstrap() (*services.Deps, error) {
 	if err != nil {
 		return nil, err
 	}
-	return services.NewDeps(store.New(paths), orchestr.NewBus()), nil
+	st := store.New(paths)
+	bus := orchestr.NewBus()
+
+	// M1 用 fake 三件套：不联网、不计费，即可跑通全链路。
+	// M2 接入真实 Provider 时只换这里，编排层不动。
+	ff := ffbin.Detect(context.Background(), "")
+	prov := orchestr.Providers{
+		Text:  text.NewFake(),
+		Image: image.NewFake(),
+		TTS:   tts.NewFake(),
+	}
+	if ff.Found {
+		prov.FfprobePath = ff.FfprobePath // 时长以实测为准
+	}
+	runner := orchestr.NewRunner(st, bus, prov, orchestr.NewGates(2, 2))
+	return services.NewDeps(st, bus, runner), nil
 }
 
 // wailsEmitter 把事件总线接到 Wails 的事件系统上。

@@ -12,7 +12,18 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as orchestr$0 from "../orchestr/models.js";
+
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as $models from "./models.js";
+
+/**
+ * Cancel 终止运行。context 会传播到所有在途请求与子进程。
+ */
+export function Cancel(projectID: string, storyID: string): $CancellablePromise<void> {
+    return $Call.ByID(3862140650, projectID, storyID);
+}
 
 /**
  * Clone 复制故事板与参数，但**不复制产物**——新故事回到 draft 从头跑。
@@ -32,6 +43,32 @@ export function Delete(projectID: string, storyID: string): $CancellablePromise<
 
 export function Get(projectID: string, storyID: string): $CancellablePromise<$models.StoryView | null> {
     return $Call.ByID(583186924, projectID, storyID);
+}
+
+/**
+ * RegeneratePanel 单格重绘。PromptOverride 为空表示沿用故事板中的提示词；
+ * Persist 为假即「仅本次生效」，不写回故事板。
+ */
+export function RegeneratePanel(projectID: string, storyID: string, panelID: string, opt: $models.RegenOpt): $CancellablePromise<void> {
+    return $Call.ByID(1266754388, projectID, storyID, panelID, opt);
+}
+
+/**
+ * ResynthLine 单句重录。
+ */
+export function ResynthLine(projectID: string, storyID: string, panelID: string, lineIdx: number): $CancellablePromise<void> {
+    return $Call.ByID(645762679, projectID, storyID, panelID, lineIdx);
+}
+
+/**
+ * Run 触发运行。异步返回，进度经事件推送。
+ * 
+ * 作用域由 stages 决定，与顶栏两个按钮对应：
+ *   - 「运行到本步」→ stages 为 [首个未完成 … 当前步]
+ *   - 「运行到成片」→ stages 为空或 ["all"]
+ */
+export function Run(projectID: string, storyID: string, req: orchestr$0.RunRequest): $CancellablePromise<void> {
+    return $Call.ByID(805430885, projectID, storyID, req);
 }
 
 /**
