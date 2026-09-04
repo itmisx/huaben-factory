@@ -1,21 +1,17 @@
 <script setup lang="ts">
-// 文件夹图标：闭合与展开两态。做成内联 SVG 而非图标字体或外部文件——
-// 打包后的页面要自包含，且此处只用到两个形状，一个组件比引一套图标库划算。
-defineProps<{ open: boolean }>()
+// 文件夹图标。形状**不随开合变化**——开合由左侧的箭头表达。
+// 先前用「闭合文件夹 / 倾倒的文件夹」两种形状来表示状态，折叠态的轮廓
+// 与展开态差异过大，反而读不出这是同一类对象。
 </script>
 
 <template>
-  <svg class="folder" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-    <!-- 闭合：常规文件夹 -->
-    <path
-      v-if="!open"
-      d="M1.5 3.5A1.5 1.5 0 0 1 3 2h3.17a1.5 1.5 0 0 1 1.06.44l.83.83H13a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 13 13.5H3A1.5 1.5 0 0 1 1.5 12z"
-      fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"
-    />
-    <!-- 展开：前板向外倾倒，与闭合态在轮廓上一眼可分 -->
-    <g v-else fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round">
-      <path d="M1.5 12V3.5A1.5 1.5 0 0 1 3 2h3.17a1.5 1.5 0 0 1 1.06.44l.83.83H13a1.5 1.5 0 0 1 1.5 1.5v1.5" />
-      <path d="M1.5 12.2 3.3 6.9a1.2 1.2 0 0 1 1.14-.82h10.06a.6.6 0 0 1 .57.79l-1.7 5.1a1.2 1.2 0 0 1-1.14.82H2.7a1.2 1.2 0 0 1-1.2-1.2z" />
+  <svg class="folder" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+    <g fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round">
+      <path
+        d="M2 12.6V4.4c0-.6.5-1.1 1.1-1.1h3.2c.35 0 .68.16.89.44l.72.96h5.0c.6 0 1.1.5 1.1 1.1v6.8c0 .6-.5 1.1-1.1 1.1H3.1c-.6 0-1.1-.5-1.1-1.1Z"
+      />
+      <!-- 盖沿：一条横线足以让它读作「文件夹」而非普通方框 -->
+      <path d="M2 6.5h12" stroke-linecap="round" />
     </g>
   </svg>
 </template>

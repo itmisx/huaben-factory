@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import FolderIcon from './FolderIcon.vue'
+import TreeChevron from './TreeChevron.vue'
 import RowMenu from './RowMenu.vue'
 import StatusDot from './StatusDot.vue'
 import type { ProjectView } from '../../bindings/huaben-factory/internal/services/models'
@@ -65,7 +66,8 @@ function ep(n: number) {
           :class="{ active: nav.view === 'stories' && nav.projectId === p.projectId }"
           @click="toggleProject(p.projectId)"
         >
-          <FolderIcon :open="!!expanded[p.projectId]" />
+          <TreeChevron :open="!!expanded[p.projectId]" />
+          <FolderIcon />
           <span class="label">{{ p.name }}</span>
           <div class="actions" :class="{ pinned: menuOpenOn === p.projectId }" @click.stop>
             <RowMenu
@@ -175,17 +177,21 @@ aside {
 /* ── 一级：项目 ──
    一级条目是容器，点击即开合，因此不用左侧强调竖条——那是「当前正在看这一条」
    的记号，属于二级。一级的选中只靠底色与字色提示，让两级的语义不互相冒充。 */
-.row.project { height: 34px; margin-top: 2px; }
+.row.project { height: 34px; margin-top: 2px; gap: 6px; }
 .row.project .label { font-weight: 500; }
-.row.project:hover .folder { color: var(--fg-2); }
+.row.project:hover .folder,
+.row.project:hover .chevron { color: var(--fg-2); }
 .row.project.active { background: var(--card-hi); }
 .row.project.active .label { color: var(--fg); }
-.row.project.active .folder { color: var(--accent); }
+.row.project.active .folder,
+.row.project.active .chevron { color: var(--accent); }
 
 /* ── 二级：故事 ──
    左侧 3px 强调竖条 = 当前打开的故事，全树至多一条。 */
+/* 缩进对齐到一级的文件夹之下：行内距 8 + 箭头 12 + 间距 6 = 26，
+   减去自身 3px 的强调竖条与 8px 行内距，外边距取 15 */
 .row.story {
-  height: 30px; margin-left: 12px; padding-left: 8px;
+  height: 30px; margin-left: 15px; padding-left: 8px;
   border-left: 3px solid transparent;
 }
 .row.story.active { background: var(--card-hi); border-left-color: var(--accent); }
