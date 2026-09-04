@@ -1,0 +1,15 @@
+{
+	"fixed": {
+		"file_version": "0.1.0"
+	},
+	"info": {
+		"0000": {
+			"ProductVersion": "0.1.0",
+			"CompanyName": "Huaben",
+			"FileDescription": "白板漫画视频生成器",
+			"LegalCopyright": "© 2026 Huaben",
+			"ProductName": "话本工厂",
+			"Comments": "从一句话主题生成白板漫画分镜视频"
+		}
+	}
+}

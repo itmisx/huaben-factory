@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=话本工厂
+Comment=白板漫画视频生成器
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/huaben-factory %u
+Terminal=false
+Type=Application
+Icon=huaben-factory
+Categories=Utility;
+StartupWMClass=huaben-factory
+
+ 
