@@ -14,18 +14,25 @@ import (
 
 // SystemService 提供桌面端特有的能力：原生对话框、文件管理器跳转、依赖自检。
 type SystemService struct {
-	deps *Deps
-	app  *application.App
-	ff   ffbin.Cache
+	deps      *Deps
+	app       *application.App
+	version   string
+	buildTime string
+	ff        ffbin.Cache
 }
 
-func NewSystemService(d *Deps, app *application.App) *SystemService {
-	return &SystemService{deps: d, app: app}
+// NewSystemServiceLazy 先建实例，app 稍后注入。
+// application.New 求值 Services 时 app 尚不存在，故不能在构造期传入。
+func NewSystemServiceLazy(d *Deps) *SystemService { return &SystemService{deps: d} }
+
+// Attach 在 application.New 之后注入 app 与版本信息。
+func (s *SystemService) Attach(app *application.App, version, buildTime string) {
+	s.app, s.version, s.buildTime = app, version, buildTime
 }
 
 // ServiceStartup 异步探测 ffmpeg：探测要起子进程，放同步路径会拖慢冷启动，
 // 而 ServiceStartup 返回 error 会阻止应用启动。
-func (s *SystemService) ServiceStartup(ctx context.Context, _ any) error {
+func (s *SystemService) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
 	go func() {
 		info := s.ff.Refresh(ctx, "")
 		s.deps.Bus.Emit(orchestr.TopicFfmpeg, info)
@@ -99,9 +106,9 @@ type AppInfo struct {
 	Arch      string `json:"arch"`
 }
 
-func (s *SystemService) AppInfo(version, buildTime string) AppInfo {
+func (s *SystemService) AppInfo() AppInfo {
 	return AppInfo{
-		Version: version, BuildTime: buildTime,
+		Version: s.version, BuildTime: s.buildTime,
 		DataDir: s.deps.Store.Paths().Root,
 		OS:      runtime.GOOS, Arch: runtime.GOARCH,
 	}

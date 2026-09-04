@@ -21,15 +21,19 @@ type Project struct {
 }
 
 // StorySummary 供列表与侧栏使用，字段刻意保持精简。
+//
+// 命名约定：本类型与 ProjectStats 是**投影**，不受旧项目磁盘格式约束，故用 camelCase
+// 与前端保持一致。而 Story / Storyboard / Panel / Line 是**持久化格式**，
+// 必须沿用旧项目的 snake_case（PRD 决策 D5），它们原样传给前端时也保持 snake_case。
 type StorySummary struct {
-	StoryID    string      `json:"story_id"`
+	StoryID    string      `json:"storyId"`
 	Title      string      `json:"title"`
 	Episode    int         `json:"episode"`
 	Status     StoryStatus `json:"status"`
-	PanelCount int         `json:"panel_count"`
-	LineCount  int         `json:"line_count"`
-	HasOutput  bool        `json:"has_output"` // output/project.mp4 是否存在
-	UpdatedAt  time.Time   `json:"updated_at"`
+	PanelCount int         `json:"panelCount"`
+	LineCount  int         `json:"lineCount"`
+	HasOutput  bool        `json:"hasOutput"` // output/project.mp4 是否存在
+	UpdatedAt  time.Time   `json:"updatedAt"`
 }
 
 // SummaryOf 从权威的 Story 生成摘要。hasOutput 由调用方探测文件系统后传入。
@@ -56,10 +60,10 @@ func storyPanels(s *Story) []Panel {
 // ProjectStats 是列表页与剧集信息头展示的聚合数字。
 // 由摘要数组现算，不额外落盘，避免二次不一致（技术方案 §5.2）。
 type ProjectStats struct {
-	Stories   int `json:"stories"`    // 故事数
-	WithVideo int `json:"with_video"` // 已成片
-	Running   int `json:"running"`    // 运行中：有阶段正在执行
-	NeedsFix  int `json:"needs_fix"`  // 待修复：partial 或 failed
+	Stories   int `json:"stories"`   // 故事数
+	WithVideo int `json:"withVideo"` // 已成片
+	Running   int `json:"running"`   // 运行中：有阶段正在执行
+	NeedsFix  int `json:"needsFix"`  // 待修复：partial 或 failed
 }
 
 // Stats 汇总摘要。「运行中」仅指 compositing；partial 是终态，计入待修复

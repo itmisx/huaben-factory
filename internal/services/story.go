@@ -2,6 +2,8 @@ package services
 
 import (
 	"context"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
 	"strings"
 
 	"github.com/google/uuid"
@@ -18,7 +20,7 @@ func NewStoryService(d *Deps) *StoryService { return &StoryService{deps: d} }
 
 // ServiceStartup 清理强杀残留的 running 阶段。
 // 进程死掉时锁已释放但状态还停在 running，不清理的话该故事永远显示"运行中"。
-func (s *StoryService) ServiceStartup(_ context.Context, _ any) error {
+func (s *StoryService) ServiceStartup(context.Context, application.ServiceOptions) error {
 	for _, p := range s.deps.Store.ListProjects() {
 		for _, sum := range p.Stories {
 			_ = s.deps.Store.ResetRunningStages(p.ProjectID, sum.StoryID)

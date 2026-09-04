@@ -1,0 +1,64 @@
+/* 设计令牌。权威来源是 design/tokens.md，改动需两处同步。 */
+:root {
+  --bg: #06070F;
+  --surface: #0B0D15;
+  --card: #12151F;
+  --card-hi: #171B27;
+  --input: #0D1017;
+  --line: #1D2231;
+  --line-hi: #2A3143;
+
+  --fg: #E9ECF3;
+  --fg-2: #96A0B5;
+  --fg-3: #5D6678;
+  --fg-dis: #39414F;      /* 禁用态：必须与 --fg-3 明显区分 */
+
+  --accent: #E5484D;
+  --accent-hi: #F0605F;
+  --accent-bg: #2B1418;
+  --accent-line: #5A2429;
+
+  --ok: #3DD68C;   --ok-bg: #0D2A1D;   --ok-line: #1C4A34;
+  --run: #4A9EFF;  --run-bg: #0D1E33;  --run-line: #1C3A5E;
+  --warn: #F5A524; --warn-bg: #2A1F0A; --warn-line: #4D3A12;
+  --err: #E5484D;  --err-bg: #2B1418;  --err-line: #5A2429;
+
+  --font: "Noto Sans SC", -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  /* 等宽承担语义：凡机器产出的确定值（标识/时长/路径）一律用它 */
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+
+  --r-ctl: 5px; --r-btn: 7px; --r-card: 12px; --r-dialog: 14px;
+  --sidebar: 232px; --topbar: 56px; --statusbar: 67px;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #app {
+  margin: 0; height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font-family: inherit; font-size: 13px;
+  height: 34px; padding: 0 16px;
+  border-radius: var(--r-btn); border: 1px solid var(--line-hi);
+  background: var(--card-hi); color: var(--fg);
+  cursor: pointer;
+}
+button.primary { background: var(--accent); border-color: transparent; color: #fff; font-weight: 500; }
+button.primary:hover { background: var(--accent-hi); }
+button:disabled { background: transparent; color: var(--fg-dis); border-color: var(--line); cursor: not-allowed; }
+
+input {
+  font-family: inherit; font-size: 13px;
+  height: 38px; padding: 0 12px; width: 100%;
+  border-radius: var(--r-btn); border: 1px solid var(--line);
+  background: var(--input); color: var(--fg);
+}
+input::placeholder { color: var(--fg-3); }
+
+.mono { font-family: var(--mono); }

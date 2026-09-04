@@ -2,6 +2,8 @@ package services
 
 import (
 	"context"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
 	"strings"
 
 	"github.com/google/uuid"
@@ -19,7 +21,7 @@ func NewProjectService(d *Deps) *ProjectService { return &ProjectService{deps: d
 
 // ServiceStartup 加载 registry 与各项目的 project.json，并对摘要做一次自愈。
 // 这里不做任何网络请求：返回 error 会阻止应用启动。
-func (s *ProjectService) ServiceStartup(_ context.Context, _ any) error {
+func (s *ProjectService) ServiceStartup(context.Context, application.ServiceOptions) error {
 	if err := s.deps.Store.Load(); err != nil {
 		return err
 	}
