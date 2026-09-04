@@ -43,7 +43,7 @@
 
 | 旧文件 | 行数 | 处置 | 新位置 | 说明 |
 |---|---|---|---|---|
-| `app/services/image.py` | 425 | ✎ | `internal/pipeline/image.go` | 保留：定妆图、缓存、seed 回写、用量记账；删除：SDXL 分支、IP-Adapter、设备选择 |
+| `app/services/image.py` | 425 | ✎ | `internal/pipeline/image.go` | 保留：定妆图、缓存、seed 回写；删除：SDXL 分支、IP-Adapter、设备选择、用量记账 |
 | `app/services/speech.py` | 203 | ✎ | `internal/pipeline/speech.go` | 保留：文本规整、断句、逐句产物；重写：引擎从本地改在线 |
 | `app/services/frame_render.py` | 86 | ✎ | `internal/render/subtitle.go` | Pillow 画整帧 → gg 画字幕条（仅字幕区大小） |
 | `app/api/stories.py` | 345 | ✎ | `internal/services/story_service.go` | REST handler → Service 导出方法；路径参数校验保留 |
@@ -143,7 +143,7 @@
 | `story.json` / `storyboard.json` | 字段不变；`panel.image_backend` 若为 `sdxl_local`，读入时保留原值但重生成时一律走 seedream |
 | `character.voice_ref` | 旧值是本地 wav 路径 → 新版忽略（除非启用 local_http 通道），UI 提示"该角色需重新选择在线音色" |
 | `panels/*.png`、`audio/*.wav`、`subtitle.srt`、`captions.json` | 直接复用，不需重生成 |
-| `usage.jsonl` | 追加写，格式不变 |
+| `usage.jsonl` | **不再产生**；旧文件保留在原地不读不写（用量记账已从产品中移除） |
 | `data/cache/` | 图像缓存键算法保持一致即可命中；音频缓存因引擎变更**必然全部失效**（属预期） |
 
 **回归样本**：从旧项目取一个已跑完的故事目录，作为固定测试样本纳入 CI（技术方案 §8 兼容性一行）。
@@ -155,7 +155,7 @@
 | # | 风险 | 应对 |
 |---|---|---|
 | P1 | 时间轴/断句算法在 Go 里出现微小偏差，导致字幕错位 | 用旧 Python 实现对同一份输入产出黄金样本，Go 侧单测比对（技术方案 §8） |
-| P2 | 缓存键算法不一致 → 旧缓存全部失效、重复计费 | 缓存键单测同样用黄金样本比对 |
+| P2 | 缓存键算法不一致 → 旧缓存全部失效、重复请求 | 缓存键单测同样用黄金样本比对 |
 | P3 | `story.json` 字段名拼写漂移导致旧数据读不出 | 用旧项目真实 `story.json` 做反序列化回归测试 |
 | P4 | ffmpeg 合成从"分段 concat"改成"单遍 filter_complex"引入新 bug（时长截断、音画不同步） | 保留旧实现踩过的两个坑作为断言：不得用 `-shortest`；`amix` 必须 `normalize=0` |
 | P5 | 776 行的 `StoryWizard.tsx` 拆分时漏掉边缘交互 | 拆分前先把该文件的交互点列成清单逐条对照验收 |

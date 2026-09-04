@@ -144,14 +144,14 @@ huaben-factory/
 ├── internal/
 │   ├── services/              # ★ 注册给 Wails 的服务（前端 API 面）
 │   │   ├── project_service.go   # 项目 CRUD
-│   │   ├── story_service.go     # 故事 CRUD / Run / 单步重跑 / 用量
+│   │   ├── story_service.go     # 故事 CRUD / Run / 单步重跑
 │   │   ├── config_service.go    # 配置读写 / 连通性测试
 │   │   ├── voice_service.go     # 在线音色列表 / 试听
 │   │   ├── system_service.go    # 目录选择 / 在文件夹中显示 / ffmpeg 状态 / 打开日志目录
 │   │   └── artifact_service.go  # ServeHTTP + Route:"/artifacts"（图片/音频/视频）
 │   ├── orchestr/              # runner.go / stages.go / gate.go / bus.go
 │   ├── pipeline/              # storyboard.go / image.go / speech.go / timing.go / compose.go
-│   ├── model/                 # 纯数据结构（Project/Story/Storyboard/Panel/Line/Usage）
+│   ├── model/                 # 纯数据结构（Project/Story/Storyboard/Panel/Line）
 │   ├── store/                 # registry.go / project_store.go / story_store.go / cache.go
 │   ├── provider/
 │   │   ├── text/              # iface.go / deepseek.go / fake.go
@@ -257,14 +257,19 @@ v3 提供三条通道，正好对应旧版 FastAPI 的三种交互：**方法调
 |---|---|
 | `POST /api/projects` | `ProjectService.Create(in CreateProjectIn) (*Project, error)` |
 | `GET /api/projects` | `ProjectService.List() ([]ProjectView, error)` |
-| `DELETE /api/projects/{pid}` | `ProjectService.Delete(pid string) error` |
+| `DELETE /api/projects/{pid}` | `ProjectService.Delete(pid, confirmName string) error`（`confirmName` 须与项目名完全匹配） |
+| —（新增） | `ProjectService.Update(pid string, in UpdateProjectIn) (*Project, error)`（仅 name / description） |
 | `POST /api/projects/{pid}/stories` | `StoryService.Create(pid string, in CreateStoryIn) (*Story, error)` |
 | `GET …/stories/{sid}` | `StoryService.Get(pid, sid string) (*Story, error)` |
 | `POST …/stories/{sid}/run` | `StoryService.Run(pid, sid string, req RunRequest) (string, error)`（异步，返回 runID） |
-| `POST …/panels/{pid}/regenerate` | `StoryService.RegeneratePanel(pid, sid, panelID string, opt RegenOpt) error` |
+| `POST …/panels/{pid}/regenerate` | `StoryService.RegeneratePanel(pid, sid, panelID string, opt RegenOpt) error`<br>`RegenOpt{PromptOverride string, Seed *int64, Persist bool}` —— `Persist=false` 即「仅本次生效」，不写回故事板 |
+| —（新增） | `StoryService.RegeneratePanels(pid, sid string, panelIDs []string, opt RegenOpt) error`（批量重绘） |
+| —（新增） | `StoryService.CancelPanel(pid, sid, panelID string) error`（取消在途的单格请求） |
 | `POST …/lines/{pid}/{i}/resynth` | `StoryService.ResynthLine(pid, sid, panelID string, idx int) error` |
+| —（新增） | `StoryService.Update(pid, sid string, in UpdateStoryIn) (*Story, []string, error)`（基本信息就地保存，返回被置为失效的阶段列表，供前端就地提示） |
+| —（新增） | `StoryService.Clone(pid, sid string) (*Story, error)`（复制 storyboard 与参数，不复制产物） |
+| —（新增） | `StoryService.Delete(pid, sid string) error`（递归删除故事目录） |
 | `PUT …/storyboard` | `StoryService.UpdateStoryboard(pid, sid string, sb Storyboard) (*Story, error)` |
-| `GET …/usage` | `StoryService.Usage(pid, sid string) ([]UsageRecord, error)` |
 | `GET/POST /api/config` | `ConfigService.Get() ConfigView` / `ConfigService.Save(map[string]any) error` |
 | `GET /api/voices` | `VoiceService.List() ([]Voice, error)` |
 | `GET …/artifacts?path=` | ArtifactService 的 Route（见 §4.3） |
@@ -292,13 +297,21 @@ const runId = await Run(pid, sid, { stages: ['all'] })
 
 Go 侧 `app.Event.Emit(name, data)`，前端 `@wailsio/runtime` 的 `Events.On(name, cb)`。
 
-- **主题**：`story:<story_id>`（故事流水线事件）、`app:ffmpeg`（依赖状态变化）、`app:toast`（全局提示）。
+- **主题**：
+  - `story:<story_id>` —— 故事级细粒度事件（逐格、逐句、合成进度），**仅在打开该故事的工作台时订阅**；
+  - `app:story-status` —— **全局故事状态广播**，任意故事的 status/stage 变化时发出，应用级订阅一次，驱动**侧栏状态点**与列表页徽标。没有它，侧栏无法反映未打开故事的状态：
+
+    ```jsonc
+    { "type":"story-status", "projectId":"…", "storyId":"…",
+      "status":"images_done", "stage":"audio", "done":8, "total":12 }
+    ```
+  - `app:ffmpeg` —— 依赖状态变化；`app:toast` —— 全局提示。
 - **信封**（字段与旧 SSE 对齐，前端 reducer 逻辑可直接复用）：
 
 ```jsonc
 { "type":"stage",   "storyId":"…", "stage":"image", "state":"running" }
 { "type":"panel",   "storyId":"…", "panelId":"p03", "state":"done|failed|skipped",
-  "imageUrl":"/artifacts/<pid>/<sid>/panels/p03.png?v=1710000000", "seed":42, "cost":0.04 }
+  "imageUrl":"/artifacts/<pid>/<sid>/panels/p03.png?v=1710000000", "seed":42 }
 { "type":"line",    "storyId":"…", "lineKey":"p02/0", "state":"done",
   "audioUrl":"/artifacts/<pid>/<sid>/audio/narrator_p02_0.wav", "durationS":1.8 }
 { "type":"compose", "storyId":"…", "state":"running", "progress":0.42,
@@ -397,6 +410,15 @@ type Panel struct {
     ShowDurationS  *float64 `json:"show_duration_s,omitempty"`
 }
 
+type Project struct {
+    ProjectID   string    `json:"project_id"`
+    Name        string    `json:"name"`         // 剧集名
+    Description string    `json:"description"`  // 一句话简介：题材与受众
+    WorkDir     string    `json:"work_dir"`     // 绑定后不可更改
+    CreatedAt   time.Time `json:"created_at"`
+    UpdatedAt   time.Time `json:"updated_at"`
+}
+
 type Character struct {
     ID           string `json:"id"`
     Name         string `json:"name"`
@@ -425,12 +447,12 @@ type Story struct {
     ProjectID string                `json:"project_id"`
     StoryID   string                `json:"story_id"`
     Title     string                `json:"title"`
+    Episode   int                   `json:"episode,omitempty"`   // 话次：剧集内序位，缺省时按创建时间取序号
     Topic     string                `json:"topic,omitempty"`
     Script    string                `json:"script,omitempty"`
     Status    StoryStatus           `json:"status"`
     Stages    map[string]StageState `json:"stages"`
     Storyboard *Storyboard          `json:"storyboard,omitempty"`
-    Usage     []UsageRecord         `json:"usage,omitempty"`
     Error     string                `json:"error,omitempty"`
     CreatedAt time.Time             `json:"created_at"`
     UpdatedAt time.Time             `json:"updated_at"`
@@ -439,15 +461,66 @@ type Story struct {
 
 ### 5.2 存储（`internal/store`）
 
-- **registry.json**：`{"projects":[{"project_id":"…","work_dir":"…"}]}`，位于应用数据目录（`os.UserConfigDir()/HuabenFactory`）。自定义 work_dir 的项目靠它被发现。
+- **应用数据根目录**：固定为 `~/.huaben-factory/`（`os.UserHomeDir()` + `.huaben-factory`），**macOS 与 Windows 使用同一路径形态**，不走 `os.UserConfigDir()`。
+  - 取舍：牺牲了 macOS 的 `Application Support` 惯例，换来跨平台单一路径、用户可直接 `cd` 进去排查、备份与迁移只需拷一个目录。
+  - Windows 上点号前缀**不会**自动隐藏（Windows 用文件属性而非命名约定），首次创建后需调用 `syscall.SetFileAttributes` 打上 `FILE_ATTRIBUTE_HIDDEN`。
+  - 该路径不提供设置项；确需迁移由用户手工移动目录（应用启动时若目录不存在则重建为空）。
+- **registry.json**：`{"projects":[{"project_id":"…","work_dir":"…"}]}`，位于 `~/.huaben-factory/registry.json`。自定义 work_dir 的项目靠它被发现。
+- **项目摘要缓存（`project.json` 内的 `stories[]`）**：列表页、侧栏树与剧集统计所需的数字全部来自这里，**任何列表场景都不得读 `story.json`**。
+
+```go
+type StorySummary struct {
+    StoryID    string      `json:"story_id"`
+    Title      string      `json:"title"`
+    Episode    int         `json:"episode"`
+    Status     StoryStatus `json:"status"`
+    PanelCount int         `json:"panel_count"`
+    HasOutput  bool        `json:"has_output"`   // output/project.mp4 是否存在
+    UpdatedAt  time.Time   `json:"updated_at"`
+}
+// Project.Stories []StorySummary `json:"stories"`
+```
+
+  - **为什么需要**：`story.json` 内嵌完整 storyboard，单个可达数十 KB。若列表页要显示「故事 6 · 成片 1 · 待修复 1」就得读遍所有故事，10 项目 × 20 故事 = 200 次解析，冷启动 ≤2s 的 NFR 会被打穿。
+  - **维护时机**：创建/重命名/删除故事、阶段状态迁移、合成完成——均在同一次事务内更新摘要并原子落盘。
+  - **自愈**：摘要缺失、条目数与 `stories/` 实际子目录数不符、或 `project.json` 解析失败时，扫描目录重建摘要并记一条 warn 日志。**摘要是缓存不是权威**，权威始终是 `story.json`。
+  - **项目级聚合**（故事数 / 成片数 / 运行中 / 待修复）由摘要数组现算，不额外落盘，避免二次不一致。
+  - **启动路径**：只读 `registry.json` + 每个 `project.json`（N 个小文件），不碰任何 `story.json`；进入某个故事的工作台时才加载它的 `story.json`。
+
 - **原子写**：所有 JSON 落盘走 `writeAtomic(path, data)` = 写同目录临时文件 → `f.Sync()` → `os.Rename`。Windows 上 `os.Rename` 覆盖已存在文件是允许的（Go 内部用 `MoveFileEx`），无需特判。
 - **写合并**：`story.json` 在逐格/逐句进度中会高频更新 → `StoryStore` 内做 200ms 防抖批量落盘，终态与阶段切换时强制立即落盘。
 - **并发**：每个 story 一把 `sync.Mutex`（`map[storyID]*sync.Mutex`），保证读改写不丢更新。
 - **删除语义**（沿用旧版）：自定义 work_dir 的项目只删 `project.json` 与 `stories/`，不动用户目录里的其它文件；默认工作区项目整目录删除。
-- **缓存 `cache.go`**：内容寻址，产物存 `<appdata>/cache/{image,audio}/<sha1前2位>/<sha1>.<ext>`，命中后**硬链接优先、失败回退复制**到故事目录（省磁盘）。
+- **缓存 `cache.go`**：内容寻址，产物存 `~/.huaben-factory/cache/{image,audio}/<sha1前2位>/<sha1>.<ext>`，命中后**硬链接优先、失败回退复制**到故事目录（省磁盘）。
   - 图像 key：`sha1(model | prompt | negative | width | height | seed | refImagesSHA)`
   - 音频 key：`sha1(engine | voiceID | text | speed | volume | pitch)`
-  - 命中 → 该项阶段状态记 `skipped`，不写 usage。
+  - 命中 → 该项阶段状态记 `skipped`，不发起请求。
+
+### 5.2b 项目与故事的 CRUD 语义
+
+项目 = 剧集（一级），故事 = 剧集中的一话（二级）。两级的增删改各有约束，实现时不得放宽：
+
+| 操作 | 约束 |
+|---|---|
+| 新建项目 | 名称必填；简介选填；`work_dir` 预填默认值 `~/.huaben-factory/projects/<id>/`，可点「自定义」改到任意位置。创建即写 `registry.json` |
+| 编辑项目 | **仅 `name` 与 `description` 可改**。`work_dir` 一经绑定即锁定——既有 `stories/` 全部以它为根，改路径会让历史产物整体失联。UI 该字段只读并标注「已锁定」；需要迁移则引导新建项目 |
+| 删除项目 | 需用户输入项目名**完全匹配**方可提交。自定义 `work_dir`：仅解除 registry 登记并删除本应用产生的 `project.json` 与 `stories/`，目录内其它用户文件不动；默认工作区项目：整目录删除。不提供撤销 |
+| 新建故事 | 归属项目在创建时确定，之后不可更改。`episode` 取当前项目内最大话次 +1 |
+| 编辑故事 | 表单与新建一致，但**必须就地提示下游失效范围**（见下表），不得静默失效 |
+| 克隆故事 | 复制 storyboard 与参数，**不复制产物**（panels/audio/output），新故事状态回到 `draft` |
+| 删除故事 | 递归删除 `<work_dir>/stories/<sid>/`；同项目其它故事不受影响 |
+| 跨项目转移故事 | **不支持**。故事目录物理隶属所属项目的 `work_dir`，跨项目意味着跨磁盘搬运整棵目录树并重写 registry；本版以「克隆为新故事」替代 |
+
+**编辑故事的下游失效矩阵**（`StoryService.UpdateStory` 依此把相应阶段置回 `pending`）：
+
+| 改动字段 | 失效范围 |
+|---|---|
+| `title` / `description` | 无 |
+| `topic` / `script`（内容来源） | `storyboard` 起全部失效 |
+| `duration_target_s` | 同上；已出图分镜标记为待重算 |
+| `aspect_ratio`（画幅） | `image` 起失效——既有分镜尺寸不符，必须重新出图 |
+| `style`（画风） | `image` 起失效 |
+| 角色 `voice_id` | 仅 `audio` 及其下游；已生成音频需用户手动重录，不自动作废 |
 
 ### 5.3 编排（`internal/orchestr`）
 
@@ -475,6 +548,33 @@ storyboard ─┬─▶ image ─┐
 4. **下游失效**：任何 panel 图或 line 音频被重新生成后，`timing` 与 `compose` 阶段自动置回 `pending`，前端显示"待重新合成"；
 5. 断点续跑：`Runner.Resume(storyID)` 从首个非 `done` 阶段重入；启动时扫描 registry，把处于 `running` 的故事重置为 `pending`（进程已死，锁已释放）。
 
+### 5.3b 运行入口与步骤可达性（对应 PRD FR-8.3b/c）
+
+**执行入口只有顶栏两个，作用域显式**：
+
+| 按钮 | 语义 | 对应调用 |
+|---|---|---|
+| `运行到本步` | 从首个未完成阶段跑到当前步 | `Run({stages: 首个未完成 … 当前步})` |
+| `运行到成片` | 从首个未完成阶段一路跑到 compose | `Run({stages:["all"]})` |
+| `终止`（运行中替换上述两个） | 取消当前 run | `Cancel(pid, sid)` |
+| `重新合成`（第⑤步专用） | 只跑 compose | `Run({stages:["compose"], force:true})` |
+
+底栏不承载执行：只放本步产物导出与 `下一步 ›` 导航；第①步的 `保存` 仅调 `UpdateStoryboard`，不触发运行。
+
+**步骤可达性**由阶段依赖推导，前端不得自行判断：
+
+```
+storyboard ─┬─▶ image ─┐
+            └─▶ audio ─┴─▶ timing ─▶ compose
+```
+
+`StoryService.Get()` 返回的 `stages` 即可推出：某步就绪 ⟺ 其全部前置阶段为 `done`/`skipped`。
+未就绪步骤在 UI 上禁用并说明原因（如「④⑤ 需画面与语音均完成」）。
+
+**运行中锁定**：`stages` 中存在 `running` 时，故事板编辑器与基本信息表单置为只读，避免产物与故事板不一致。
+
+**带缺口继续**：`image` 阶段有失败项时点「下一步」，前端弹确认；用户确认后 `Run({stages:["timing","compose"]})`，缺图的分镜以占位画面参与合成，故事置 `partial`。
+
 ### 5.4 编剧服务（M2 · `pipeline/storyboard.go` + `provider/text/deepseek.go`）
 
 - **调用**：DeepSeek 的 OpenAI 兼容 `/chat/completions`，`response_format={"type":"json_object"}`，模型默认 `deepseek-v4-flash`。用标准库 `net/http` 即可，不引入 OpenAI SDK。
@@ -497,7 +597,6 @@ storyboard ─┬─▶ image ─┐
   1. `json.Unmarshal` 到 `Storyboard`；
   2. 规则校验器：`panel_id` 唯一、每个 `speaker` 在角色表内、`visual_prompt_en` 含 `no text`、`appearance_en` 复用一致、字数/时长偏差在 ±30% 内；
   3. 失败 → 把错误清单拼回对话重试（≤2 次）；仍失败 → 故事 `failed`，**保留模型原始输出**供前端展示与手动编辑。
-- **用量**：从响应 `usage` 取 token 数写 `usage.jsonl`。
 
 ### 5.5 画面服务（M3 · `pipeline/image.go` + `provider/image/seedream.go`）
 
@@ -507,7 +606,6 @@ storyboard ─┬─▶ image ─┐
 2. 含角色格 → 先确保定妆图存在：首见角色用 `appearance_en` 生成半身定妆图存 `input/<char_id>.png`，后续含该角色的格把定妆图作为参考图上送 **[待复核：3.0 t2i 的参考图/图生图字段与能力]**；能力不足时降级为"强文字约束 + 固定 seed"，并在 UI 标注一致性局限；
 3. 尺寸：按 `aspect_ratio` 换算（16:9 → 1280×720 档，9:16 转置），一次生成到位；
 4. seed：未指定则随机生成并**回写 storyboard**（可复现）；同参数重试用同 seed，连续失败则换 seed，上限 3 次；
-5. 每次成功写 `UsageRecord{kind:"image", model, count:1, cost, latency}`。
 
 **Provider 实现要点**
 
@@ -524,6 +622,10 @@ storyboard ─┬─▶ image ─┐
 | 内容审核拒绝 | 不重试，抛 `CONTENT_REJECTED` 并回显被拒提示词，引导用户改写 |
 
 - 客户端超时：单次请求 120s（`http.Client.Timeout` + `context`）。
+- **无单格百分比进度**：`/images/generations` 是同步接口，响应原子——要么未返回，要么整图返回，**中间没有任何进度可读**。因此：
+  - 单格 UI 只有三种在途态：`请求中`（不确定态动画）、`排队中 · 第 N 次重试`（命中 429 退避时）、`失败`；**不得渲染百分比**；
+  - 整体进度用「已完成 N / 总数 M」，这是真实可得的；
+  - 若后续方舟提供异步任务提交 + 轮询查询接口，再回退到真实百分比。
 
 ### 5.6 配音服务（M4 · `pipeline/speech.go` + `provider/tts/*`）
 
@@ -642,7 +744,6 @@ POST {base_url}/tts
 
 - 落盘 `audio/<speaker>_<panel>_<idx>.wav`（mp3 先转 wav 24kHz mono）；
 - 用 `ffprobe` 读**实际时长**（不信任估算），回填 `line.duration_s`；
-- 用量按字符数记 `UsageRecord{kind:"tts", chars, cost}`；
 - 缓存键：`sha1(engine | voiceID | text | speed | format | sampleRate)`。
 
 ### 5.7 时间轴（M5 · `pipeline/timing.go`）
@@ -762,8 +863,8 @@ type FfmpegInfo struct {
 
 ### 5.10 配置与密钥（`internal/config`）
 
-- **非密钥配置** → `<appdata>/settings.json`；字段元数据（label/type/options/help/show_when）在 Go 侧定义，`GetConfig()` 一并返回给前端**动态渲染表单**（沿用旧版 `CONFIG_FIELDS` 的思路，避免前后端两处维护表单）。
-- **密钥** → 系统钥匙串：`github.com/zalando/go-keyring`（macOS Keychain / Windows Credential Manager）。不可用时降级为 `<appdata>/secrets.json`（权限 0600）并在 UI 标注"当前以文件方式存储"。
+- **非密钥配置** → `~/.huaben-factory/settings.json`；字段元数据（label/type/options/help/show_when）在 Go 侧定义，`GetConfig()` 一并返回给前端**动态渲染表单**（沿用旧版 `CONFIG_FIELDS` 的思路，避免前后端两处维护表单）。
+- **密钥** → 系统钥匙串：`github.com/zalando/go-keyring`（macOS Keychain / Windows Credential Manager）。不可用时降级为 `~/.huaben-factory/secrets.json`（权限 0600）并在 UI 标注"当前以文件方式存储"。
 - **回显**：只返回掩码（`sk-a****f19a`）；提交空字符串 = 保持原值；单独的"清除"动作才删除。
 - **优先级**：settings.json > 环境变量（便于开发调试）> 代码默认值。
 - **生效**：保存即热更新（Provider 每次调用从 `config.Snapshot()` 取值，不缓存客户端实例中的密钥）。
@@ -780,7 +881,7 @@ type FfmpegInfo struct {
 
 ### 5.11 日志与错误码（`internal/logx`）
 
-- `log/slog` + 自实现滚动（单文件 10MB × 5）写 `<appdata>/logs/app.log`；
+- `log/slog` + 自实现滚动（单文件 10MB × 5）写 `~/.huaben-factory/logs/app.log`；
 - **禁止**记录密钥与提示词全文（debug 开关打开时才记提示词前 80 字符）；
 - 统一错误码：`DEEPSEEK_KEY_INVALID` / `ARK_KEY_INVALID` / `TTS_AUTH_FAILED` / `RATE_LIMIT` / `CONTENT_REJECTED` / `NETWORK_UNREACHABLE` / `FFMPEG_MISSING` / `FFMPEG_FAILED` / `SCHEMA_INVALID` / `CANCELED`，前端按码给差异化 UI 与操作建议。
 
@@ -824,7 +925,7 @@ type FfmpegInfo struct {
 |---|---|
 | `config` | 配置元数据与取值、密钥掩码、ffmpeg 状态、连通性测试结果 |
 | `projects` | 项目列表、当前项目 |
-| `story` | 当前故事全量快照（storyboard/stages/usage）、派生的进度与可运行性 |
+| `story` | 当前故事全量快照（storyboard/stages）、派生的进度与可运行性 |
 | `events` | 订阅 `story:<sid>`，把事件 reduce 进 `story` store；断线/切换故事时重订阅 |
 
 **事件 reducer 契约**：先 `StoryService.Get()` 取快照写入 store，再 `Events.On` 增量覆盖；离开工作台时调用 `Events.On` 返回的解绑函数，避免多故事事件串台。
@@ -833,13 +934,14 @@ type FfmpegInfo struct {
 
 | 步 | 组件 | 关键交互 |
 |---|---|---|
-| ① 编剧分镜 | `StepStoryboard.vue` | 逐格卡片编辑（中文描述/英文提示词/台词/角色/seed）；"重新编剧"；保存后提示下游将失效 |
+| 基本信息 | `StoryBasicInfo.vue`（复用 `StoryForm.vue`） | 步骤条分隔线左侧的同级视图，无序号无状态；字段：标题/内容来源/时长/画幅/画风，**不含角色**；右栏为改动影响表 |
+| ① 剧本分镜 | `StepStoryboard.vue` + `CharacterRoster.vue` | 左栏角色表（编剧产出，可增删改）+ 分镜清单；右栏逐格编辑。改角色 `appearance_en` 会同步各格提示词，须使 image 起下游失效 |
 | ② 画面 | `StepPanels.vue` | 网格缩略图 + 状态徽标；单格重生成（可改 seed/提示词）；大图灯箱；批量勾选重跑 |
 | ③ 配音 | `StepAudio.vue` | 按格分组的台词行；音色选择与试听；单句重合成；行内播放器 |
-| ④ 字幕时间轴 | `StepTimeline.vue` | 横向轨道（格区间 + 句区间），点击定位试听；SRT 预览与导出 |
-| ⑤ 合成导出 | `StepExport.vue` | 合成按钮 + 进度条 + 取消；`<video>` 播放成片；另存为 / 在文件夹中显示 / 导出素材包 |
+| ④ 字幕时间轴 | `StepTimeline.vue` | 横向轨道（格区间 + 句区间），**点击色块即定位并试听该句；不提供整条播放**（前端多轨调度会累积漂移）；SRT 预览与导出 |
+| ⑤ 合成导出 | `StepExport.vue` | 合成进度 + 取消；`<video>` 播放成片并标注字幕烧录状态；`另存为…` / `导出字幕` / `素材归档` / `在访达中显示`。**不设「导出成片」**——成片已在 output/ 下，另存为即拷贝 |
 
-顶部固定：步骤条 + 全局进度 + `运行到此步` / `运行全部` / `取消` 按钮 + 用量费用小结。
+顶部固定：面包屑 + 故事级状态 + 执行按钮；底部为本步状态栏（详见 PRD FR-8.3b/d）。
 
 ---
 
@@ -933,7 +1035,7 @@ steps:
 | 编排 | 阶段依赖、缓存 `skipped`、单步重跑、部分失败转 `partial`、取消传播 | fake Provider + 临时目录 |
 | 合成 | filter_complex 生成正确性（快照测试）、编码器回退、进度解析 | 生成命令字符串断言 + 小样本真跑 |
 | 前端 | 事件 reducer 幂等、表单校验 | Vitest |
-| 端到端冒烟 | fake Provider 全链路（无网络、无计费）产出一条 3 格短片 | `go test -tags smoke` |
+| 端到端冒烟 | fake Provider 全链路（无网络）产出一条 3 格短片 | `go test -tags smoke` |
 | 兼容性 | 旧项目 `whiteboard-video` 的 `story.json` 能被新客户端正确读出并续跑 | 固定样本回归 |
 | 手工 | 干净 mac / 干净 win 虚拟机的安装—首启—出片全流程 | 发版前必做（验收 1、9、10） |
 
@@ -950,9 +1052,9 @@ steps:
 | 里程碑 | 任务 |
 |---|---|
 | **M1 骨架** | `wails3 init -n huaben-factory -t vue` + 锁定 beta 版本 → model/store（含旧格式兼容读） → 6 个 Service 门面与 `generate bindings` → 事件总线 → ArtifactService Route → fake Provider 三件套 → 前端路由与 5 步空壳 → fake 端到端跑通 |
-| **M2 在线能力** | deepseek.go（含 Schema 自愈）→ seedream.go（含定妆图/缓存/用量）→ volc.go（含音色列表/试听）→ 设置页动态表单 + 密钥钥匙串 + 连通性测试 |
+| **M2 在线能力** | deepseek.go（含 Schema 自愈）→ seedream.go（含定妆图/缓存）→ volc.go（含音色列表/试听）→ 设置页动态表单 + 密钥钥匙串 + 连通性测试 |
 | **M3 合成** | ffbin 探测 → ffprobe 时长 → timing（黄金样本比对）→ render 字幕位图 → ffmpeg 单遍合成 + 进度 + 取消 |
-| **M4 体验** | 5 步全功能、单步重跑与下游失效、错误面板与错误码 UI、用量看板、原生对话框与"在文件夹中显示"、单实例与退出确认 |
+| **M4 体验** | 5 步全功能、单步重跑与下游失效、错误面板与错误码 UI、原生对话框与"在文件夹中显示"、单实例与退出确认 |
 | **M5 打包** | 图标与元信息 → mac universal + DMG → win NSIS + WebView2 → CI 矩阵 → （可选）签名公证 → 安装文档与干净机验证 |
 
 ---
