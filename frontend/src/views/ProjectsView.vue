@@ -99,7 +99,7 @@ async function submitDelete() {
 
     <div v-else class="grid">
       <article v-for="p in projects" :key="p.projectId" class="card item">
-        <div class="top" @click="goStories(p.projectId)">
+        <div class="top" @click="goStories(p.projectId, true)">
           <div class="mark">剧</div>
           <div class="meta">
             <h3>{{ p.name }}</h3>

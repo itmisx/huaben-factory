@@ -4,16 +4,10 @@ import StatusDot from './StatusDot.vue'
 import { storyStatus } from '../lib/format'
 import {
   nav, projects, ffmpeg, appInfo, expanded,
-  goProjects, goStories, goWorkbench, goSettings,
+  goProjects, goWorkbench, goSettings, toggleProject,
 } from '../lib/store'
 
 const emit = defineEmits<{ newProject: [] }>()
-
-/** 一级条目整行即开合开关；同时把内容区切到该项目，与文件管理器一致。 */
-function openProject(id: string) {
-  expanded[id] = !expanded[id]
-  goStories(id)
-}
 
 /** 章节序号补零：与设计稿一致，用等宽字体承载「机器产出的确定值」。 */
 function ep(n: number) {
@@ -43,7 +37,7 @@ function ep(n: number) {
         <div
           class="row project"
           :class="{ active: nav.view === 'stories' && nav.projectId === p.projectId }"
-          @click="openProject(p.projectId)"
+          @click="toggleProject(p.projectId)"
         >
           <FolderIcon :open="!!expanded[p.projectId]" />
           <span class="label">{{ p.name }}</span>

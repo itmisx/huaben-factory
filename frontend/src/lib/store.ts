@@ -37,18 +37,32 @@ export function goProjects() {
   nav.storyId = ''
 }
 
-export function goStories(projectId: string) {
+/**
+ * goStories 默认不动展开态：侧栏的一级条目「整行即开合」，导航若顺手强制展开，
+ * 折叠这一半动作就永远生效不了。需要展开的调用方（项目卡片）显式传 expand。
+ */
+export function goStories(projectId: string, expand = false) {
   nav.view = 'stories'
   nav.projectId = projectId
   nav.storyId = ''
-  expanded[projectId] = true
+  if (expand) expanded[projectId] = true
+}
+
+/**
+ * toggleProject 是侧栏一级条目的整行动作：开合 + 把内容区切到该项目。
+ * 放在 store 而非组件里，是因为它同时改导航与展开态，两者都是这里的状态。
+ */
+export function toggleProject(projectId: string) {
+  const next = !expanded[projectId]
+  goStories(projectId) // 不传 expand，让开合以本次点击为准
+  expanded[projectId] = next
 }
 
 export function goWorkbench(projectId: string, storyId: string) {
   nav.view = 'workbench'
   nav.projectId = projectId
   nav.storyId = storyId
-  expanded[projectId] = true
+  expanded[projectId] = true // 必须展开：否则选中的那一话在树里看不见
 }
 
 export function goSettings() {
