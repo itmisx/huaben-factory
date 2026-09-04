@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import FolderIcon from './FolderIcon.vue'
 import StatusDot from './StatusDot.vue'
 import { storyStatus } from '../lib/format'
 import {
@@ -8,8 +9,10 @@ import {
 
 const emit = defineEmits<{ newProject: [] }>()
 
-function toggle(id: string) {
+/** 一级条目整行即开合开关；同时把内容区切到该项目，与文件管理器一致。 */
+function openProject(id: string) {
   expanded[id] = !expanded[id]
+  goStories(id)
 }
 
 /** 章节序号补零：与设计稿一致，用等宽字体承载「机器产出的确定值」。 */
@@ -40,9 +43,9 @@ function ep(n: number) {
         <div
           class="row project"
           :class="{ active: nav.view === 'stories' && nav.projectId === p.projectId }"
-          @click="goStories(p.projectId)"
+          @click="openProject(p.projectId)"
         >
-          <button class="caret" :class="{ open: expanded[p.projectId] }" @click.stop="toggle(p.projectId)">▸</button>
+          <FolderIcon :open="!!expanded[p.projectId]" />
           <span class="label">{{ p.name }}</span>
           <span class="count mono">{{ p.stats.stories }}</span>
         </div>
@@ -112,30 +115,39 @@ aside {
 .empty { padding: 8px; }
 
 .row {
-  display: flex; align-items: center; gap: 8px;
-  height: 30px; padding: 0 8px; border-radius: var(--r-ctl);
+  display: flex; align-items: center; gap: 9px;
+  padding: 0 8px; border-radius: var(--r-ctl);
   cursor: pointer; font-size: 13px;
-  border-left: 3px solid transparent;
 }
 .row:hover { background: var(--card-hi); }
-/* 选中项：底色 + 左侧强调竖条，与设计稿一致 */
-.row.active { background: var(--card-hi); border-left-color: var(--accent); }
 .row .label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.row.hint { cursor: default; padding-left: 34px; }
+.row.hint { cursor: default; padding-left: 41px; height: 26px; }
 .row.hint:hover { background: transparent; }
-
-.caret {
-  height: 16px; width: 16px; padding: 0; border: none; background: transparent;
-  color: var(--fg-3); font-size: 10px; line-height: 1;
-  transition: transform .12s;
-}
-.caret.open { transform: rotate(90deg); }
 .count { font-size: 11px; color: var(--fg-3); }
-.story { padding-left: 18px; }
+
+/* ── 一级：项目 ──
+   一级条目是容器，点击即开合，因此不用左侧强调竖条——那是「当前正在看这一条」
+   的记号，属于二级。一级的选中只靠底色与字色提示，让两级的语义不互相冒充。 */
+.row.project { height: 34px; margin-top: 2px; }
+.row.project .label { font-weight: 500; }
+.row.project:hover .folder { color: var(--fg-2); }
+.row.project.active { background: var(--card-hi); }
+.row.project.active .label { color: var(--fg); }
+.row.project.active .folder { color: var(--accent); }
+
+/* ── 二级：故事 ──
+   左侧 3px 强调竖条 = 当前打开的故事，全树至多一条。 */
+.row.story {
+  height: 30px; margin-left: 12px; padding-left: 8px;
+  border-left: 3px solid transparent;
+}
+.row.story.active { background: var(--card-hi); border-left-color: var(--accent); }
 .ep { font-size: 10px; color: var(--fg-3); width: 14px; flex: none; }
+.row.story.active .ep { color: var(--accent); }
 
 footer { border-top: 1px solid var(--line); padding: 10px 8px 14px; }
-.settings { height: 34px; }
+.settings { height: 34px; border-left: 3px solid transparent; }
+.settings.active { border-left-color: var(--accent); }
 .env { padding: 12px 11px 0; margin-top: 8px; border-top: 1px solid var(--line); }
 .env-title { margin-bottom: 6px; }
 .env-row { display: flex; align-items: center; gap: 7px; font-size: 12px; margin-bottom: 4px; }

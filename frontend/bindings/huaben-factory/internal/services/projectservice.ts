@@ -8,16 +8,14 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
+import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as $models from "./models.js";
 
 export function Create($in: $models.CreateProjectIn): $CancellablePromise<$models.ProjectView | null> {
-    return $Call.ByID(2853078752, $in).then(($result: any) => {
-        return $$createType1($result);
-    });
+    return $Call.ByID(2853078752, $in);
 }
 
 /**
@@ -36,24 +34,13 @@ export function Delete(projectID: string, confirmName: string): $CancellableProm
 }
 
 export function Get(projectID: string): $CancellablePromise<$models.ProjectView | null> {
-    return $Call.ByID(1585259984, projectID).then(($result: any) => {
-        return $$createType1($result);
-    });
+    return $Call.ByID(1585259984, projectID);
 }
 
-export function List(): $CancellablePromise<$models.ProjectView[]> {
-    return $Call.ByID(394905532).then(($result: any) => {
-        return $$createType2($result);
-    });
+export function List(): $CancellablePromise<$models.ProjectView[] | null> {
+    return $Call.ByID(394905532);
 }
 
 export function Update(projectID: string, $in: $models.UpdateProjectIn): $CancellablePromise<$models.ProjectView | null> {
-    return $Call.ByID(4215475061, projectID, $in).then(($result: any) => {
-        return $$createType1($result);
-    });
+    return $Call.ByID(4215475061, projectID, $in);
 }
-
-// Private type creation functions
-const $$createType0 = $models.ProjectView.createFrom;
-const $$createType1 = $Create.Nullable($$createType0);
-const $$createType2 = $Create.Array($$createType0);

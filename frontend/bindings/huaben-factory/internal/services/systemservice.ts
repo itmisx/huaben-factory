@@ -8,7 +8,7 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
+import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -19,18 +19,14 @@ import * as ffbin$0 from "../ffbin/models.js";
 import * as $models from "./models.js";
 
 export function AppInfo(): $CancellablePromise<$models.AppInfo> {
-    return $Call.ByID(2904663171).then(($result: any) => {
-        return $$createType0($result);
-    });
+    return $Call.ByID(2904663171);
 }
 
 /**
  * FfmpegStatus 返回缓存的探测结果；尚未探测完时即时探一次。
  */
 export function FfmpegStatus(): $CancellablePromise<ffbin$0.Info> {
-    return $Call.ByID(4167839135).then(($result: any) => {
-        return $$createType1($result);
-    });
+    return $Call.ByID(4167839135);
 }
 
 /**
@@ -52,9 +48,7 @@ export function PickDirectory(title: string): $CancellablePromise<string> {
  * ffmpegPath 为用户手动指定的可执行文件路径，可为空。
  */
 export function RedetectFfmpeg(ffmpegPath: string): $CancellablePromise<ffbin$0.Info> {
-    return $Call.ByID(3735503943, ffmpegPath).then(($result: any) => {
-        return $$createType1($result);
-    });
+    return $Call.ByID(3735503943, ffmpegPath);
 }
 
 /**
@@ -64,7 +58,3 @@ export function RedetectFfmpeg(ffmpegPath: string): $CancellablePromise<ffbin$0.
 export function RevealInFolder(path: string): $CancellablePromise<void> {
     return $Call.ByID(2265009794, path);
 }
-
-// Private type creation functions
-const $$createType0 = $models.AppInfo.createFrom;
-const $$createType1 = ffbin$0.Info.createFrom;
