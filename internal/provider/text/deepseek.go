@@ -1,0 +1,312 @@
+package text
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"huaben-factory/internal/model"
+)
+
+// DeepSeek 走 OpenAI 兼容的 /chat/completions，用 response_format=json_object
+// 约束模型输出结构化故事板。
+type DeepSeek struct {
+	APIKey  string
+	BaseURL string
+	Model   string
+	Timeout time.Duration
+	client  *http.Client
+}
+
+func NewDeepSeek(apiKey, baseURL, mdl string, timeoutS int) *DeepSeek {
+	if timeoutS <= 0 {
+		timeoutS = 180
+	}
+	return &DeepSeek{
+		APIKey: apiKey, BaseURL: strings.TrimRight(baseURL, "/"), Model: mdl,
+		Timeout: time.Duration(timeoutS) * time.Second,
+		client:  &http.Client{Timeout: time.Duration(timeoutS) * time.Second},
+	}
+}
+
+func (d *DeepSeek) ID() string { return "deepseek" }
+
+const systemPrompt = `你是白板手绘漫画的分镜编剧。输出严格符合给定 JSON schema 的 storyboard。
+
+规则：
+1. 中文叙事，总字数按目标时长：约 4–5 字/秒（含句间停顿）。
+2. 每格 visual_prompt_en 必须以下面的风格锚点开头，一字不改：
+   ` + styleAnchor + `
+3. 画面内禁止出现文字：每格 visual_prompt_en 末尾必须附加 "` + negative + `"。
+   白板漫画的文字全部由字幕层呈现。
+4. 角色由你根据命题自行设定并写入 characters[]，每个角色给出 appearance_cn 与 appearance_en。
+   凡出场角色，其 appearance_en 必须在该格 visual_prompt_en 中逐字复用，不得改写——
+   这是保证跨格形象一致的唯一手段。
+5. 每格 lines ≤ 3 句，单句 ≤ 40 字；数字用中文读法（"2025年"→"二零二五年"）。
+6. 总格数 = ceil(目标时长 / 6)，每格 5–7 秒。
+7. 最后一句落在总结或金句上。
+
+只输出 JSON，不要任何解释文字。JSON 结构：
+{
+  "title": "标题",
+  "characters": [{"id":"英文小写id","name":"中文名","appearance_cn":"中文形象描述","appearance_en":"english appearance"}],
+  "panels": [{
+    "panel_id": "p01",
+    "scene": "场景名",
+    "scene_desc_cn": "中文画面描述",
+    "visual_prompt_en": "英文绘图提示词",
+    "lines": [{"speaker":"narrator 或角色id","text":"台词"}]
+  }]
+}`
+
+type chatReq struct {
+	Model          string         `json:"model"`
+	Messages       []chatMsg      `json:"messages"`
+	ResponseFormat map[string]any `json:"response_format"`
+	Temperature    float64        `json:"temperature"`
+}
+
+type chatMsg struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
+type chatResp struct {
+	Choices []struct {
+		Message chatMsg `json:"message"`
+	} `json:"choices"`
+	Error *struct {
+		Message string `json:"message"`
+		Type    string `json:"type"`
+	} `json:"error"`
+}
+
+func (d *DeepSeek) GenerateStoryboard(ctx context.Context, in Input) (*model.Storyboard, error) {
+	if d.APIKey == "" {
+		return nil, model.Errf(model.CodeDeepSeekKeyInvalid, "未配置 DeepSeek API Key")
+	}
+	user := buildUserPrompt(in)
+
+	// 校验失败时把错误清单拼回对话重试，最多 2 次（PRD FR-2.7）
+	var lastErr error
+	msgs := []chatMsg{{Role: "system", Content: systemPrompt}, {Role: "user", Content: user}}
+	for attempt := 0; attempt < 3; attempt++ {
+		raw, err := d.chat(ctx, msgs)
+		if err != nil {
+			return nil, err
+		}
+		sb, verr := parseAndValidate(raw, in)
+		if verr == nil {
+			return sb, nil
+		}
+		lastErr = verr
+		msgs = append(msgs,
+			chatMsg{Role: "assistant", Content: raw},
+			chatMsg{Role: "user", Content: "上次输出不符合要求，请修正后重新输出完整 JSON：\n" + verr.Error()})
+	}
+	return nil, model.Wrap(lastErr, model.CodeSchemaInvalid, "编剧输出经 2 次重试仍不合规")
+}
+
+func buildUserPrompt(in Input) string {
+	var b strings.Builder
+	dur := in.DurationTargetS
+	if dur <= 0 {
+		dur = 60
+	}
+	fmt.Fprintf(&b, "目标时长：%d 秒（约 %d 格）\n", dur, (dur+5)/6)
+	if in.AspectRatio != "" {
+		fmt.Fprintf(&b, "画幅：%s\n", in.AspectRatio)
+	}
+	if in.Style == model.StyleColor {
+		b.WriteString("画风：黑白线稿基础上可加少量淡彩点缀（每格至多一种点缀色）\n")
+	} else {
+		b.WriteString("画风：纯黑白线稿\n")
+	}
+	if in.Script != "" {
+		b.WriteString("\n以下是已有脚本，只做分镜化，不要改写原文语义：\n" + in.Script)
+	} else {
+		b.WriteString("\n命题：" + in.Topic)
+	}
+	return b.String()
+}
+
+func (d *DeepSeek) chat(ctx context.Context, msgs []chatMsg) (string, error) {
+	body, _ := json.Marshal(chatReq{
+		Model: d.Model, Messages: msgs,
+		ResponseFormat: map[string]any{"type": "json_object"},
+		Temperature:    0.7,
+	})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		d.BaseURL+"/chat/completions", bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+d.APIKey)
+
+	resp, err := d.client.Do(req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		return "", model.Wrap(err, model.CodeNetworkUnreachable, "无法连接 DeepSeek")
+	}
+	defer resp.Body.Close()
+	data, _ := io.ReadAll(resp.Body)
+
+	switch {
+	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
+		return "", model.Errf(model.CodeDeepSeekKeyInvalid, "DeepSeek 凭据无效或已过期")
+	case resp.StatusCode == http.StatusTooManyRequests:
+		return "", model.Errf(model.CodeRateLimit, "DeepSeek 触发限流")
+	case resp.StatusCode >= 400:
+		return "", model.Errf(model.CodeInternal, "DeepSeek 返回 %d：%s",
+			resp.StatusCode, truncate(string(data), 200))
+	}
+
+	var cr chatResp
+	if err := json.Unmarshal(data, &cr); err != nil {
+		return "", model.Wrap(err, model.CodeInternal, "DeepSeek 响应解析失败")
+	}
+	if cr.Error != nil {
+		return "", model.Errf(model.CodeInternal, "DeepSeek 错误：%s", cr.Error.Message)
+	}
+	if len(cr.Choices) == 0 {
+		return "", model.Errf(model.CodeInternal, "DeepSeek 未返回任何结果")
+	}
+	return cr.Choices[0].Message.Content, nil
+}
+
+// rawStoryboard 是模型输出的中间结构，字段比 model.Storyboard 少——
+// 版本号、时长、画幅等由我们填充，不交给模型。
+type rawStoryboard struct {
+	Title      string `json:"title"`
+	Characters []struct {
+		ID           string `json:"id"`
+		Name         string `json:"name"`
+		AppearanceCN string `json:"appearance_cn"`
+		AppearanceEN string `json:"appearance_en"`
+	} `json:"characters"`
+	Panels []struct {
+		PanelID        string `json:"panel_id"`
+		Scene          string `json:"scene"`
+		SceneDescCN    string `json:"scene_desc_cn"`
+		VisualPromptEN string `json:"visual_prompt_en"`
+		Lines          []struct {
+			Speaker string `json:"speaker"`
+			Text    string `json:"text"`
+		} `json:"lines"`
+	} `json:"panels"`
+}
+
+// parseAndValidate 做三层校验：JSON 结构、业务规则、一致性。
+// 规则校验必须在这里做而不是靠提示词——模型不保证遵守。
+func parseAndValidate(raw string, in Input) (*model.Storyboard, error) {
+	raw = strings.TrimSpace(raw)
+	// 有些模型会用 ```json 包裹
+	if i := strings.Index(raw, "{"); i > 0 {
+		raw = raw[i:]
+	}
+	if j := strings.LastIndex(raw, "}"); j >= 0 && j < len(raw)-1 {
+		raw = raw[:j+1]
+	}
+
+	var r rawStoryboard
+	if err := json.Unmarshal([]byte(raw), &r); err != nil {
+		return nil, fmt.Errorf("JSON 解析失败：%v", err)
+	}
+	if len(r.Panels) == 0 {
+		return nil, fmt.Errorf("panels 为空")
+	}
+
+	sb := &model.Storyboard{
+		Version: 1, Title: r.Title,
+		DurationTargetS: orInt(in.DurationTargetS, 60),
+		AspectRatio:     orDefault(in.AspectRatio, model.AspectLandscape),
+		Style:           orDefault(in.Style, model.StyleMono),
+	}
+	charIDs := map[string]string{} // id → appearance_en
+	for _, c := range r.Characters {
+		if c.ID == "" || c.Name == "" {
+			return nil, fmt.Errorf("角色缺少 id 或 name")
+		}
+		charIDs[c.ID] = c.AppearanceEN
+		sb.Characters = append(sb.Characters, model.Character{
+			ID: c.ID, Name: c.Name, AppearanceCN: c.AppearanceCN, AppearanceEN: c.AppearanceEN,
+		})
+	}
+
+	seen := map[string]bool{}
+	var problems []string
+	for i, p := range r.Panels {
+		id := p.PanelID
+		if id == "" {
+			id = fmt.Sprintf("p%02d", i+1)
+		}
+		if seen[id] {
+			problems = append(problems, fmt.Sprintf("panel_id 重复：%s", id))
+		}
+		seen[id] = true
+
+		if !strings.Contains(strings.ToLower(p.VisualPromptEN), "no text") {
+			problems = append(problems, fmt.Sprintf("%s 的 visual_prompt_en 缺少 \"no text\" 否定串", id))
+		}
+		panel := model.Panel{
+			PanelID: id, Scene: p.Scene, SceneDescCN: p.SceneDescCN,
+			VisualPromptEN: p.VisualPromptEN, NegativePrompt: negative,
+		}
+		for j, l := range p.Lines {
+			if l.Text == "" {
+				continue
+			}
+			sp := l.Speaker
+			if sp == "" {
+				sp = model.SpeakerNarrator
+			}
+			if sp != model.SpeakerNarrator {
+				if _, ok := charIDs[sp]; !ok {
+					problems = append(problems,
+						fmt.Sprintf("%s 第 %d 句的 speaker %q 不在 characters 中", id, j+1, sp))
+					continue
+				}
+				// 出场角色的形象必须在该格提示词中逐字复用，否则跨格形象会漂移
+				if app := charIDs[sp]; app != "" && !strings.Contains(p.VisualPromptEN, app) {
+					problems = append(problems,
+						fmt.Sprintf("%s 出场了角色 %s，但 visual_prompt_en 未逐字复用其 appearance_en", id, sp))
+				}
+			}
+			if utf8.RuneCountInString(l.Text) > 60 {
+				problems = append(problems, fmt.Sprintf("%s 第 %d 句超过 60 字", id, j+1))
+			}
+			panel.Lines = append(panel.Lines, model.Line{Speaker: sp, Text: l.Text})
+		}
+		if len(panel.Lines) == 0 {
+			problems = append(problems, fmt.Sprintf("%s 没有任何台词", id))
+		}
+		sb.Panels = append(sb.Panels, panel)
+	}
+	if len(problems) > 0 {
+		return nil, fmt.Errorf("%s", strings.Join(problems, "；"))
+	}
+	return sb, nil
+}
+
+func orInt(v, d int) int {
+	if v == 0 {
+		return d
+	}
+	return v
+}
+
+func truncate(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n] + "…"
+}

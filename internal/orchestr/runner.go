@@ -288,7 +288,8 @@ func (r *Runner) runImage(ctx context.Context, st *model.Story, dir string, only
 				return nil
 			}
 			mu.Lock()
-			pn.ImageFile = filepath.Join("panels", pn.PanelID+".png")
+			// 用 Provider 返回的实际路径：不同后端的图像格式不同（Seedream 返回 JPEG）
+			pn.ImageFile = filepath.Join("panels", filepath.Base(res.Path))
 			pn.ImageBackend = res.Backend
 			pn.Seed = &res.SeedUsed
 			mu.Unlock()

@@ -1,0 +1,231 @@
+// Package config 管理配置与密钥。
+//
+// 分两处存：非密钥进 settings.json；密钥进系统钥匙串，
+// 钥匙串不可用时降级为 0600 权限的本地文件并在 UI 标注。
+package config
+
+import (
+	"strconv"
+	"sync"
+
+	"huaben-factory/internal/store"
+)
+
+// 配置键。集中定义避免各处硬编码字符串。
+const (
+	KeyTextBackend      = "text_backend"
+	KeyDeepSeekModel    = "deepseek_model"
+	KeyDeepSeekBaseURL  = "deepseek_base_url"
+	KeyDeepSeekTimeoutS = "deepseek_timeout_s"
+
+	KeyImageBackend      = "image_backend"
+	KeySeedreamModel     = "seedream_model"
+	KeySeedreamBaseURL   = "seedream_base_url"
+	KeySeedreamImagePath = "seedream_image_path"
+	KeyPanelWidth        = "panel_width"
+	KeyPanelHeight       = "panel_height"
+
+	KeyTTSEngine   = "tts_engine"
+	KeyTTSVoice    = "tts_voice"
+	KeyTTSSpeed    = "tts_speed"
+	KeyLocalTTSURL = "local_tts_base_url"
+
+	KeyFfmpegPath   = "ffmpeg_path"
+	KeyBurnSubtitle = "burn_subtitles"
+	KeyRenderFPS    = "render_fps"
+	KeyVideoWidth   = "video_width"
+	KeyVideoHeight  = "video_height"
+
+	KeyImageConcurrency = "image_concurrency"
+	KeyTTSConcurrency   = "tts_concurrency"
+)
+
+// 密钥键。这些值不进 settings.json。
+const (
+	SecretDeepSeekKey = "deepseek_api_key"
+	SecretArkKey      = "ark_api_key" // 生图与语音合成共用同一把
+)
+
+// Field 是配置项的元数据，前端据此动态渲染表单，
+// 避免前后端两处维护同一份表单结构。
+type Field struct {
+	Key      string              `json:"key"`
+	Group    string              `json:"group"`
+	Label    string              `json:"label"`
+	Type     string              `json:"type"` // str | int | select | secret
+	Options  []string            `json:"options,omitempty"`
+	Help     string              `json:"help,omitempty"`
+	Min      int                 `json:"min,omitempty"`
+	Max      int                 `json:"max,omitempty"`
+	ShowWhen map[string][]string `json:"showWhen,omitempty"`
+}
+
+// Fields 是全部可配项。分组与设计稿的设置页 Tab 对应。
+func Fields() []Field {
+	return []Field{
+		// ── 文本 ──
+		{Key: KeyTextBackend, Group: "文本", Label: "文本后端", Type: "select",
+			Options: []string{"deepseek", "fake"},
+			Help:    "deepseek=真实编剧（需 Key）；fake=占位分镜，仅用于冒烟"},
+		{Key: SecretDeepSeekKey, Group: "文本", Label: "DeepSeek API Key", Type: "secret",
+			Help:     "只写不回显。留空提交=保持原值",
+			ShowWhen: map[string][]string{KeyTextBackend: {"deepseek"}}},
+		{Key: KeyDeepSeekModel, Group: "文本", Label: "模型", Type: "str",
+			ShowWhen: map[string][]string{KeyTextBackend: {"deepseek"}}},
+		{Key: KeyDeepSeekBaseURL, Group: "文本", Label: "接入地址", Type: "str",
+			ShowWhen: map[string][]string{KeyTextBackend: {"deepseek"}}},
+		{Key: KeyDeepSeekTimeoutS, Group: "文本", Label: "请求超时（秒）", Type: "int", Min: 30, Max: 600,
+			ShowWhen: map[string][]string{KeyTextBackend: {"deepseek"}}},
+
+		// ── 图像 ──
+		{Key: KeyImageBackend, Group: "图像", Label: "图像后端", Type: "select",
+			Options: []string{"seedream", "fake"},
+			Help:    "唯一在线后端为火山方舟 Seedream；本地推理不在本版范围"},
+		{Key: SecretArkKey, Group: "图像", Label: "火山方舟 API Key", Type: "secret",
+			Help:     "同一凭据同时用于 doubao-tts 语音合成",
+			ShowWhen: map[string][]string{KeyImageBackend: {"seedream"}}},
+		{Key: KeySeedreamModel, Group: "图像", Label: "模型", Type: "str",
+			ShowWhen: map[string][]string{KeyImageBackend: {"seedream"}}},
+		{Key: KeySeedreamBaseURL, Group: "图像", Label: "接入地址", Type: "str",
+			ShowWhen: map[string][]string{KeyImageBackend: {"seedream"}}},
+		{Key: KeyPanelWidth, Group: "图像", Label: "分镜宽度（px）", Type: "int", Min: 512, Max: 4096,
+			Help: "出图尺寸，与成片分辨率无关；合成时按画幅缩放铺满。" +
+				"注意 Seedream 5.0 要求宽×高 ≥ 3,686,400 像素，低于此值会被服务端拒绝"},
+		{Key: KeyPanelHeight, Group: "图像", Label: "分镜高度（px）", Type: "int", Min: 512, Max: 4096},
+
+		// ── 语音 ──
+		{Key: KeyTTSEngine, Group: "语音", Label: "语音引擎", Type: "select",
+			Options: []string{"ark_realtime", "local_http", "fake"},
+			Help:    "ark_realtime 复用「图像」组的方舟 Key，不需另填凭据"},
+		{Key: KeyTTSVoice, Group: "语音", Label: "默认音色", Type: "str",
+			ShowWhen: map[string][]string{KeyTTSEngine: {"ark_realtime"}}},
+		{Key: KeyTTSSpeed, Group: "语音", Label: "语速", Type: "str"},
+		{Key: KeyLocalTTSURL, Group: "语音", Label: "本地服务地址", Type: "str",
+			Help:     "对接自建的 CosyVoice / F5-TTS 服务",
+			ShowWhen: map[string][]string{KeyTTSEngine: {"local_http"}}},
+
+		// ── 合成 ──
+		{Key: KeyFfmpegPath, Group: "合成", Label: "FFmpeg 路径", Type: "str",
+			Help: "留空则自动探测；GUI 进程不继承 shell PATH，自动探测已覆盖常见安装目录"},
+		{Key: KeyBurnSubtitle, Group: "合成", Label: "烧录字幕", Type: "select",
+			Options: []string{"true", "false"},
+			Help:    "关闭时成片内无字幕，字幕随 subtitle.srt 单独导出"},
+		{Key: KeyRenderFPS, Group: "合成", Label: "帧率", Type: "int", Min: 24, Max: 60},
+		{Key: KeyVideoWidth, Group: "合成", Label: "成片宽度（px）", Type: "int", Min: 640, Max: 4096},
+		{Key: KeyVideoHeight, Group: "合成", Label: "成片高度（px）", Type: "int", Min: 360, Max: 4096},
+
+		// ── 资源 ──
+		{Key: KeyImageConcurrency, Group: "资源", Label: "生图并发", Type: "int", Min: 1, Max: 8,
+			Help: "兼顾限流与风格稳定，建议不超过 2"},
+		{Key: KeyTTSConcurrency, Group: "资源", Label: "语音并发", Type: "int", Min: 1, Max: 8,
+			Help: "方舟 Realtime 一条连接同刻只能合成一句，并发即连接数"},
+	}
+}
+
+func defaults() map[string]string {
+	return map[string]string{
+		KeyTextBackend: "deepseek", KeyDeepSeekModel: "deepseek-v4-flash",
+		KeyDeepSeekBaseURL: "https://api.deepseek.com", KeyDeepSeekTimeoutS: "180",
+
+		KeyImageBackend: "seedream", KeySeedreamModel: "doubao-seedream-3-0-t2i-250415",
+		KeySeedreamBaseURL:   "https://ark.cn-beijing.volces.com/api/v3",
+		KeySeedreamImagePath: "/images/generations",
+		KeyPanelWidth:        "768", KeyPanelHeight: "576",
+
+		KeyTTSEngine: "ark_realtime", KeyTTSVoice: "zh_female_kailangjiejie_moon_bigtts",
+		KeyTTSSpeed: "1.0",
+
+		KeyBurnSubtitle: "true", KeyRenderFPS: "30",
+		KeyVideoWidth: "1920", KeyVideoHeight: "1080",
+
+		KeyImageConcurrency: "2", KeyTTSConcurrency: "2",
+	}
+}
+
+// Settings 是配置读写入口。值一律以字符串存储，取用时按需转换——
+// 这样新增配置项不必改结构体，前端表单也只处理一种类型。
+type Settings struct {
+	mu     sync.RWMutex
+	path   string
+	values map[string]string
+	sec    *Secrets
+}
+
+func New(paths store.Paths) *Settings {
+	return &Settings{path: paths.Settings(), values: map[string]string{}, sec: NewSecrets(paths)}
+}
+
+func (s *Settings) Load() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.values = defaults()
+	var saved map[string]string
+	if err := store.ReadJSON(s.path, &saved); err != nil {
+		if !store.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+	for k, v := range saved {
+		s.values[k] = v
+	}
+	return nil
+}
+
+func (s *Settings) Get(key string) string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.values[key]
+}
+
+func (s *Settings) Int(key string, fallback int) int {
+	if n, err := strconv.Atoi(s.Get(key)); err == nil {
+		return n
+	}
+	return fallback
+}
+
+func (s *Settings) Bool(key string) bool { return s.Get(key) == "true" }
+
+func (s *Settings) Float(key string, fallback float64) float64 {
+	if f, err := strconv.ParseFloat(s.Get(key), 64); err == nil {
+		return f
+	}
+	return fallback
+}
+
+// Secret 读取密钥。仅供 Provider 使用，不经由绑定暴露给前端。
+func (s *Settings) Secret(key string) string { return s.sec.Get(key) }
+
+// Set 批量写入。密钥自动分流到钥匙串；空值表示"保持原值"，不覆盖。
+func (s *Settings) Set(kv map[string]string) error {
+	secretKeys := map[string]bool{SecretDeepSeekKey: true, SecretArkKey: true}
+	s.mu.Lock()
+	for k, v := range kv {
+		if secretKeys[k] {
+			continue
+		}
+		s.values[k] = v
+	}
+	snapshot := make(map[string]string, len(s.values))
+	for k, v := range s.values {
+		snapshot[k] = v
+	}
+	s.mu.Unlock()
+
+	for k, v := range kv {
+		if !secretKeys[k] || v == "" { // 留空 = 保持原值
+			continue
+		}
+		if err := s.sec.Set(k, v); err != nil {
+			return err
+		}
+	}
+	return store.WriteJSON(s.path, snapshot)
+}
+
+// ClearSecret 显式删除一个密钥。
+func (s *Settings) ClearSecret(key string) error { return s.sec.Delete(key) }
+
+// SecretStorage 返回密钥的实际存储方式，供 UI 标注。
+func (s *Settings) SecretStorage() string { return s.sec.Storage() }
