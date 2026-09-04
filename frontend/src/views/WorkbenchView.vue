@@ -43,6 +43,15 @@ function reachable(i: number): boolean {
   return i <= (story.value?.maxReadyStage ?? 0) + 1
 }
 
+/**
+ * 序号只表达「能不能进」。选中与否不改它的颜色——底部强调条与标题提亮
+ * 已经说明了当前在哪一步，序号再变色是第三重编码。执行状态则由名字后面
+ * 的状态点承担，两者各管一件事。
+ */
+function numTone(i: number): string {
+  return reachable(i + 1) ? '' : 'dis'
+}
+
 const running = computed(() => story.value?.running ?? false)
 
 async function run(toEnd: boolean) {
@@ -87,9 +96,10 @@ async function cancel() {
         :disabled="!reachable(i + 1)"
         @click="step = i + 1"
       >
+        <span class="num" :class="numTone(i)">{{ ['①','②','③','④','⑤'][i] }}</span>
+        <span class="txt">{{ STAGE_LABEL[name] }}</span>
+        <!-- 状态点跟在名字之后：先读「第几步·做什么」，再读「跑成什么样」 -->
         <StatusDot :tone="stageTone(stages[name])" />
-        <span class="num mono">{{ ['①','②','③','④','⑤'][i] }}</span>
-        <span>{{ STAGE_LABEL[name] }}</span>
       </button>
       <p v-if="!reachable(step + 1) && step < 5" class="note gate">
         {{ STAGE_ORDER[step] ? `需先完成${STAGE_LABEL[STAGE_ORDER[step - 1]] ?? '前置步骤'}` : '' }}
@@ -151,7 +161,11 @@ async function cancel() {
 .step.active { color: var(--fg); border-bottom-color: var(--accent); }
 /* 前置未满足用 --fg-dis，与「就绪未做」的 --fg-2 明确区分 */
 .step.blocked { color: var(--fg-dis); }
-.step .num { font-size: 12px; }
+/* 序号 14px，比 13px 的标签略大：设计稿里它既是编号也是状态指示，
+   压到与正文同级会读不出来 */
+.step .num { font-size: 14px; line-height: 1; color: var(--fg-3); }
+.step .num.dis { color: var(--fg-dis); }
+.step.active .txt { font-weight: 500; }
 .gate { margin: 0 0 0 auto; }
 
 /* flex 列而非 height:100%：后者在带 padding 的滚动容器里会溢出 padding 的高度，
