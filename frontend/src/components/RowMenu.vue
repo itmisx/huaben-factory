@@ -9,6 +9,11 @@ defineProps<{ items: MenuItem[] }>()
 const emit = defineEmits<{ select: [key: string]; openChange: [open: boolean] }>()
 
 const btn = ref<HTMLElement | null>(null)
+// 弹层 teleport 到 body，不在 btn 的子树里，必须单独持有它的引用：
+// 否则「点击外部关闭」会把点菜单项也算作外部点击，在 mousedown 阶段
+// 就把弹层卸载掉，随后的 click 根本不会派发到已脱离文档的菜单项上，
+// 表现为菜单一闪而过、点什么都没反应。
+const menuEl = ref<HTMLElement | null>(null)
 const open = ref(false)
 const pos = ref({ top: 0, left: 0 })
 
@@ -32,7 +37,9 @@ function toggle() {
 }
 
 function onOutside(e: MouseEvent) {
-  if (!btn.value?.contains(e.target as Node)) setOpen(false)
+  const t = e.target as Node
+  if (btn.value?.contains(t) || menuEl.value?.contains(t)) return
+  setOpen(false)
 }
 function onKey(e: KeyboardEvent) {
   if (e.key === 'Escape') setOpen(false)
@@ -49,7 +56,11 @@ onUnmounted(() => setOpen(false))
   <button ref="btn" class="trigger" :class="{ on: open }" title="更多操作" @click.stop="toggle">⋯</button>
 
   <Teleport to="body">
-    <div v-if="open" class="menu" :style="{ top: `${pos.top}px`, left: `${pos.left}px` }" @click.stop>
+    <div
+      v-if="open" ref="menuEl" class="menu"
+      :style="{ top: `${pos.top}px`, left: `${pos.left}px` }"
+      @click.stop
+    >
       <button
         v-for="it in items" :key="it.key"
         class="item" :class="{ danger: it.danger }"
