@@ -989,6 +989,24 @@ wails3 task windows:sign:installer     # 签名安装器
 wails3 task --list                     # 看全部可用任务
 ```
 
+### 7.1b 无头验证入口（`cmd/hbfctl`）
+
+工作台 UI（M4）落地前，GUI 里点不到流水线与连通性自检，但这些能力已经可用。
+`hbfctl` 读写与 GUI **完全相同**的 `~/.huaben-factory` 与同一份钥匙串条目，
+因此在它这里验证通过的配置，GUI 直接可用——不是一套平行的测试装置。
+
+```bash
+go build -o bin/hbfctl ./cmd/hbfctl
+
+bin/hbfctl doctor                  # 各通道就绪度 + 连通性自检（不计费），全通才退出 0
+bin/hbfctl secret ark_gateway_key  # 从标准输入读密钥，不进 shell 历史；回显掩码
+bin/hbfctl run "光合作用是怎么回事"  # 跑到成片，实时打印阶段/分镜/台词/合成进度
+```
+
+`run` 固定用 `hbfctl/verify` 这一条故事：同主题续跑未完成的阶段，换主题则整条失效重跑，
+反复验证不会在数据目录里堆项目。中断（Ctrl-C）走正常取消路径——已完成的阶段保留，
+运行中的回到 pending，与 GUI 的取消语义一致。
+
 ### 7.2 构建矩阵
 
 | 目标 | 命令 | 产物 |
