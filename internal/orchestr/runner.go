@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 
 	"golang.org/x/sync/errgroup"
 
@@ -68,7 +69,7 @@ type RunRequest struct {
 type Runner struct {
 	store *store.Store
 	bus   *Bus
-	prov  Providers
+	prov  atomic.Pointer[Providers] // 设置页保存后可整组替换，无需重启
 	gates *Gates
 
 	mu      sync.Mutex
@@ -76,9 +77,18 @@ type Runner struct {
 }
 
 func NewRunner(st *store.Store, bus *Bus, prov Providers, gates *Gates) *Runner {
-	return &Runner{store: st, bus: bus, prov: prov, gates: gates,
+	r := &Runner{store: st, bus: bus, gates: gates,
 		running: map[string]context.CancelFunc{}}
+	r.prov.Store(&prov)
+	return r
 }
+
+// SetProviders 在设置页保存后热替换 Provider 组。
+// 闸门容量不在此列：并发数由 channel 容量决定，运行中的 goroutine 持有旧 channel，
+// 中途换会让容量漂移，故并发设置改动需重启生效（设置页已注明）。
+func (r *Runner) SetProviders(p Providers) { r.prov.Store(&p) }
+
+func (r *Runner) providers() *Providers { return r.prov.Load() }
 
 // Run 异步执行。返回后台已启动，进度经事件推送。
 func (r *Runner) Run(projectID, storyID string, req RunRequest) error {
@@ -231,7 +241,7 @@ func (r *Runner) runStoryboard(ctx context.Context, st *model.Story) error {
 		in.DurationTargetS = st.Storyboard.DurationTargetS
 		in.AspectRatio, in.Style = st.Storyboard.AspectRatio, st.Storyboard.Style
 	}
-	sb, err := r.prov.Text.GenerateStoryboard(ctx, in)
+	sb, err := r.providers().Text.GenerateStoryboard(ctx, in)
 	if err != nil {
 		return err
 	}
@@ -274,7 +284,7 @@ func (r *Runner) runImage(ctx context.Context, st *model.Story, dir string, only
 			if pn.Seed != nil {
 				seed = *pn.Seed
 			}
-			res, err := r.prov.Image.GeneratePanel(gctx, imageprov.Request{
+			res, err := r.providers().Image.GeneratePanel(gctx, imageprov.Request{
 				PromptEN: pn.VisualPromptEN, Negative: pn.NegativePrompt,
 				Width: w, Height: h, Seed: seed, OutPath: out,
 			})
@@ -336,7 +346,7 @@ func (r *Runner) runAudio(ctx context.Context, st *model.Story, dir string, only
 				if c := sb.Character(ln.Speaker); c != nil && c.VoiceID != "" {
 					voice = c.VoiceID
 				}
-				res, err := r.prov.TTS.Synthesize(gctx, ttsprov.Request{
+				res, err := r.providers().TTS.Synthesize(gctx, ttsprov.Request{
 					Text: ln.Text, VoiceID: voice, Speed: 1.0, OutPath: out,
 				})
 				if err != nil {
@@ -349,8 +359,8 @@ func (r *Runner) runAudio(ctx context.Context, st *model.Story, dir string, only
 				}
 				// 时长以 ffprobe 实测为准，Provider 给的只是参考值
 				d := res.DurationS
-				if r.prov.FfprobePath != "" {
-					if probed, perr := pipeline.ProbeDuration(gctx, r.prov.FfprobePath, out); perr == nil {
+				if r.providers().FfprobePath != "" {
+					if probed, perr := pipeline.ProbeDuration(gctx, r.providers().FfprobePath, out); perr == nil {
 						d = probed
 					}
 				}
@@ -381,7 +391,7 @@ func (r *Runner) runTiming(ctx context.Context, st *model.Story, dir string) err
 // runCompose 受本地闸约束（并发 1）：ffmpeg 编码是 CPU 独占的，
 // 多故事同时渲染会打满机器。
 func (r *Runner) runCompose(ctx context.Context, st *model.Story, dir string) error {
-	if r.prov.Composer == nil {
+	if r.providers().Composer == nil {
 		return model.Errf(model.CodeFfmpegMissing, "未配置合成器")
 	}
 	if err := r.gates.acquire(r.gates.Local, ctx); err != nil {
@@ -395,7 +405,7 @@ func (r *Runner) runCompose(ctx context.Context, st *model.Story, dir string) er
 		w, h = h, w
 	}
 	var lastPct int
-	_, err := r.prov.Composer.Compose(ctx, composerprov.Request{
+	_, err := r.providers().Composer.Compose(ctx, composerprov.Request{
 		Story: st, Dir: dir, Width: w, Height: h, FPS: 30, BurnSubs: true,
 	}, func(p float64) {
 		// 事件按 2% 粒度节流，避免高频事件淹没前端

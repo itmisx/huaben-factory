@@ -15,15 +15,20 @@ const keyringService = "com.huaben.factory"
 // 钥匙串不可用时（无桌面会话、CI、某些 Linux 环境）降级为 0600 文件，
 // 并通过 Storage() 让 UI 明示当前存储方式——降级必须让用户知情。
 type Secrets struct {
-	mu       sync.RWMutex
-	filePath string
-	fallback map[string]string
-	useFile  bool
-	probed   bool
+	mu        sync.RWMutex
+	filePath  string
+	fallback  map[string]string
+	useFile   bool
+	probed    bool
+	noKeyring bool // 测试根目录：钥匙串是机器全局的，隔离不了，直接不用
 }
 
 func NewSecrets(paths store.Paths) *Secrets {
-	return &Secrets{filePath: paths.Secrets(), fallback: map[string]string{}}
+	return &Secrets{
+		filePath:  paths.Secrets(),
+		fallback:  map[string]string{},
+		noKeyring: !paths.UsesSystemKeyring(),
+	}
 }
 
 // probe 探测钥匙串是否可用。只探一次：每次读写都试会拖慢启动。
@@ -32,6 +37,11 @@ func (s *Secrets) probe() {
 		return
 	}
 	s.probed = true
+	if s.noKeyring {
+		s.useFile = true
+		s.loadFile()
+		return
+	}
 	const canary = "__probe__"
 	if err := keyring.Set(keyringService, canary, "1"); err != nil {
 		s.useFile = true

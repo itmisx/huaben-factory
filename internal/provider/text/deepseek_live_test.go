@@ -61,3 +61,23 @@ func TestDeepSeek_真实编剧(t *testing.T) {
 		}
 	}
 }
+
+// 探针走只读的 /models，不消耗 token。
+func TestDeepSeek_探针(t *testing.T) {
+	key := os.Getenv("HBF_TEST_DEEPSEEK_KEY")
+	if key == "" {
+		t.Skip("未设置 HBF_TEST_DEEPSEEK_KEY")
+	}
+	base := os.Getenv("HBF_TEST_DEEPSEEK_BASE")
+	if base == "" {
+		base = "https://api.deepseek.com"
+	}
+	ctx := context.Background()
+
+	if err := NewDeepSeek(key, base, "deepseek-chat", 30).Probe(ctx); err != nil {
+		t.Errorf("有效凭据应探通：%v", err)
+	}
+	if err := NewDeepSeek("sk-obviously-wrong", base, "deepseek-chat", 30).Probe(ctx); err == nil {
+		t.Error("无效凭据应探测失败")
+	}
+}

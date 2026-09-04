@@ -28,7 +28,9 @@ func TestCompose_产出可播放的成片(t *testing.T) {
 	}
 
 	st, runner, rec := setup(t)
-	runner.prov.Composer = comp
+	prov := *runner.providers()
+	prov.Composer = comp
+	runner.SetProviders(prov)
 
 	p, _ := st.CreateProject("p1", "科普系列", "", "")
 	story, _ := st.CreateStory("p1", "s1", "光合作用是什么", "用白板漫画讲光合作用", "")

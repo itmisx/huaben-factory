@@ -7,6 +7,7 @@
 package services
 
 import (
+	"huaben-factory/internal/config"
 	"huaben-factory/internal/orchestr"
 	"huaben-factory/internal/store"
 )
@@ -16,8 +17,9 @@ type Deps struct {
 	Store  *store.Store
 	Bus    *orchestr.Bus
 	Runner *orchestr.Runner
+	Cfg    *config.Settings
 }
 
-func NewDeps(st *store.Store, bus *orchestr.Bus, runner *orchestr.Runner) *Deps {
-	return &Deps{Store: st, Bus: bus, Runner: runner}
+func NewDeps(st *store.Store, bus *orchestr.Bus, runner *orchestr.Runner, cfg *config.Settings) *Deps {
+	return &Deps{Store: st, Bus: bus, Runner: runner, Cfg: cfg}
 }

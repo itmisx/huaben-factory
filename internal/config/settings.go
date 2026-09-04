@@ -28,7 +28,9 @@ const (
 	KeyTTSEngine   = "tts_engine"
 	KeyTTSVoice    = "tts_voice"
 	KeyTTSSpeed    = "tts_speed"
-	KeyLocalTTSURL = "local_tts_base_url"
+	KeyLocalTTSURL = "local_tts_base_url" // 预留：本地 TTS 后端尚未实现，故不在表单中出现
+	KeyArkTTSURL   = "ark_tts_base_url"
+	KeyArkTTSModel = "ark_tts_model"
 
 	KeyFfmpegPath   = "ffmpeg_path"
 	KeyBurnSubtitle = "burn_subtitles"
@@ -43,7 +45,8 @@ const (
 // 密钥键。这些值不进 settings.json。
 const (
 	SecretDeepSeekKey = "deepseek_api_key"
-	SecretArkKey      = "ark_api_key" // 生图与语音合成共用同一把
+	SecretArkKey      = "ark_api_key"     // 仅生图（ark.cn-beijing.volces.com）
+	SecretArkGateway  = "ark_gateway_key" // 仅语音（ai-gateway.vei.volces.com），与上者是两套凭据
 )
 
 // Field 是配置项的元数据，前端据此动态渲染表单，
@@ -82,7 +85,7 @@ func Fields() []Field {
 			Options: []string{"seedream", "fake"},
 			Help:    "唯一在线后端为火山方舟 Seedream；本地推理不在本版范围"},
 		{Key: SecretArkKey, Group: "图像", Label: "火山方舟 API Key", Type: "secret",
-			Help:     "同一凭据同时用于 doubao-tts 语音合成",
+			Help:     "方舟控制台签发，仅用于生图；语音合成需另一套网关凭据",
 			ShowWhen: map[string][]string{KeyImageBackend: {"seedream"}}},
 		{Key: KeySeedreamModel, Group: "图像", Label: "模型", Type: "str",
 			ShowWhen: map[string][]string{KeyImageBackend: {"seedream"}}},
@@ -95,14 +98,19 @@ func Fields() []Field {
 
 		// ── 语音 ──
 		{Key: KeyTTSEngine, Group: "语音", Label: "语音引擎", Type: "select",
-			Options: []string{"ark_realtime", "local_http", "fake"},
-			Help:    "ark_realtime 复用「图像」组的方舟 Key，不需另填凭据"},
+			Options: []string{"ark_realtime", "fake"},
+			Help:    "ark_realtime 走边缘大模型网关，凭据独立于方舟 API Key"},
+		{Key: SecretArkGateway, Group: "语音", Label: "网关访问密钥", Type: "secret",
+			Help: "火山引擎「边缘大模型网关」控制台签发，需在该密钥上绑定 Doubao-语音合成模型。" +
+				"方舟 API Key 在此网关无效（返回 30070102）",
+			ShowWhen: map[string][]string{KeyTTSEngine: {"ark_realtime"}}},
 		{Key: KeyTTSVoice, Group: "语音", Label: "默认音色", Type: "str",
 			ShowWhen: map[string][]string{KeyTTSEngine: {"ark_realtime"}}},
+		{Key: KeyArkTTSURL, Group: "语音", Label: "网关地址", Type: "str",
+			ShowWhen: map[string][]string{KeyTTSEngine: {"ark_realtime"}}},
+		{Key: KeyArkTTSModel, Group: "语音", Label: "语音模型", Type: "str",
+			ShowWhen: map[string][]string{KeyTTSEngine: {"ark_realtime"}}},
 		{Key: KeyTTSSpeed, Group: "语音", Label: "语速", Type: "str"},
-		{Key: KeyLocalTTSURL, Group: "语音", Label: "本地服务地址", Type: "str",
-			Help:     "对接自建的 CosyVoice / F5-TTS 服务",
-			ShowWhen: map[string][]string{KeyTTSEngine: {"local_http"}}},
 
 		// ── 合成 ──
 		{Key: KeyFfmpegPath, Group: "合成", Label: "FFmpeg 路径", Type: "str",
@@ -130,9 +138,12 @@ func defaults() map[string]string {
 		KeyImageBackend: "seedream", KeySeedreamModel: "doubao-seedream-3-0-t2i-250415",
 		KeySeedreamBaseURL:   "https://ark.cn-beijing.volces.com/api/v3",
 		KeySeedreamImagePath: "/images/generations",
-		KeyPanelWidth:        "768", KeyPanelHeight: "576",
+		// 2560×1440：既满足 Seedream 5.0 的 ≥3,686,400 像素下限，
+		// 又高于 1080p 成片分辨率，缩放到画幅时不会糊
+		KeyPanelWidth: "2560", KeyPanelHeight: "1440",
 
 		KeyTTSEngine: "ark_realtime", KeyTTSVoice: "zh_female_kailangjiejie_moon_bigtts",
+		KeyArkTTSURL: "wss://ai-gateway.vei.volces.com/v1/realtime", KeyArkTTSModel: "doubao-tts",
 		KeyTTSSpeed: "1.0",
 
 		KeyBurnSubtitle: "true", KeyRenderFPS: "30",
@@ -199,7 +210,7 @@ func (s *Settings) Secret(key string) string { return s.sec.Get(key) }
 
 // Set 批量写入。密钥自动分流到钥匙串；空值表示"保持原值"，不覆盖。
 func (s *Settings) Set(kv map[string]string) error {
-	secretKeys := map[string]bool{SecretDeepSeekKey: true, SecretArkKey: true}
+	secretKeys := map[string]bool{SecretDeepSeekKey: true, SecretArkKey: true, SecretArkGateway: true}
 	s.mu.Lock()
 	for k, v := range kv {
 		if secretKeys[k] {
@@ -229,3 +240,19 @@ func (s *Settings) ClearSecret(key string) error { return s.sec.Delete(key) }
 
 // SecretStorage 返回密钥的实际存储方式，供 UI 标注。
 func (s *Settings) SecretStorage() string { return s.sec.Storage() }
+
+// Masked 返回可以安全交给前端的全量配置：普通项原值，密钥项掩码。
+// 掩码不是可回写的值——保存时密钥字段留空即表示"保持原值"（见 Set）。
+func (s *Settings) Masked() map[string]string {
+	s.mu.RLock()
+	out := make(map[string]string, len(s.values)+2)
+	for k, v := range s.values {
+		out[k] = v
+	}
+	s.mu.RUnlock()
+
+	for _, k := range []string{SecretDeepSeekKey, SecretArkKey, SecretArkGateway} {
+		out[k] = Mask(s.sec.Get(k))
+	}
+	return out
+}

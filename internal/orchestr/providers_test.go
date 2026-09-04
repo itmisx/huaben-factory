@@ -1,0 +1,83 @@
+package orchestr
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"huaben-factory/internal/config"
+	"huaben-factory/internal/store"
+)
+
+func newCfg(t *testing.T, kv map[string]string) *config.Settings {
+	t.Helper()
+	c := config.New(store.NewPathsAt(t.TempDir()))
+	if err := c.Load(); err != nil {
+		t.Fatal(err)
+	}
+	if len(kv) > 0 {
+		if err := c.Set(kv); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return c
+}
+
+func TestBuildProviders_缺凭据时通道降级而非报错(t *testing.T) {
+	cfg := newCfg(t, nil) // 默认配置，一把密钥都没有
+	prov, ready := BuildProviders(context.Background(), cfg)
+
+	if prov.Text != nil || ready.Text {
+		t.Error("无 DeepSeek Key 时文本通道应不可用")
+	}
+	if prov.Image != nil || ready.Image {
+		t.Error("无方舟 Key 时图像通道应不可用")
+	}
+	if prov.TTS != nil || ready.TTS {
+		t.Error("无网关密钥时语音通道应不可用")
+	}
+	// 三条通道各留一条可执行的提示，用户才知道去配什么
+	if len(ready.Warnings) < 3 {
+		t.Errorf("应对每条不可用通道给出提示，实得 %d 条：%v", len(ready.Warnings), ready.Warnings)
+	}
+}
+
+// 形态 B 的网关只认自己签发的访问密钥；方舟 API Key 打过去返回 30070102。
+// 这条曾经被误设计成「两者共用一把」，用类型之外的方式钉住。
+func TestBuildProviders_语音不复用方舟生图密钥(t *testing.T) {
+	cfg := newCfg(t, map[string]string{config.SecretArkKey: "ark-fake-image-key"})
+	prov, ready := BuildProviders(context.Background(), cfg)
+
+	if !ready.Image {
+		t.Fatal("配了方舟 Key，图像通道应可用")
+	}
+	if prov.TTS != nil || ready.TTS {
+		t.Error("方舟 Key 不得被当作语音网关密钥")
+	}
+	var hinted bool
+	for _, w := range ready.Warnings {
+		if strings.Contains(w, "网关") {
+			hinted = true
+		}
+	}
+	if !hinted {
+		t.Errorf("应提示缺的是网关密钥而非方舟 Key：%v", ready.Warnings)
+	}
+}
+
+func TestBuildProviders_演示模式无需凭据(t *testing.T) {
+	cfg := newCfg(t, map[string]string{
+		config.KeyTextBackend:  "fake",
+		config.KeyImageBackend: "fake",
+		config.KeyTTSEngine:    "fake",
+	})
+	_, ready := BuildProviders(context.Background(), cfg)
+
+	if !ready.Text || !ready.Image || !ready.TTS {
+		t.Fatalf("演示模式三条通道都应可用：%+v", ready)
+	}
+	// 演示模式必须被明确告知，否则用户会把占位产物当成真结果
+	if len(ready.Warnings) < 3 {
+		t.Errorf("每条演示通道都应有提示：%v", ready.Warnings)
+	}
+}

@@ -637,15 +637,17 @@ storyboard ─┬─▶ image ─┐
 
 **音色绑定**：`narrator` 用配置里的默认音色；角色用 `Character.VoiceID`；均可在配音步骤页临时切换并重合成。
 
-#### 5.6.1 默认后端：火山方舟 Realtime（`provider/tts/ark_realtime.go`）
+#### 5.6.1 默认后端：边缘大模型网关 Realtime（`provider/tts/ark.go`）
 
-**形态 B**（PRD 决策 D3b）。与 Seedream **共用同一个 `ARK_API_KEY`**，用户只配一份凭据。
+**形态 B**（PRD 决策 D3b）。凭据为 `ARK_GATEWAY_KEY`，**独立于生图用的 `ARK_API_KEY`**——
+该网关只认自己控制台签发的访问密钥，且须在密钥上绑定 Doubao-语音合成模型；
+拿方舟 API Key 打过去返回 `401 / 30070102 The API Key is invalid`（2026-09-04 实测，PRD R4b）。
 
 | 项 | 值 |
 |---|---|
 | 协议 | WebSocket（事件驱动，OpenAI Realtime 风格） |
 | 地址 | `wss://ai-gateway.vei.volces.com/v1/realtime?model=doubao-tts` |
-| 鉴权 | `Authorization: Bearer $ARK_API_KEY`（网关访问密钥需绑定 doubao-tts 模型） |
+| 鉴权 | `Authorization: Bearer $ARK_GATEWAY_KEY`（边缘大模型网关控制台签发，需绑定 doubao-tts 模型） |
 | 音色 | 预置音色 ID（如 `zh_female_kailangjiejie_moon_bigtts`）或声音复刻得到的自定义音色 ID |
 | 时间戳 | **不提供**字级/句级时间戳 → 字幕对齐固定用 ffprobe 实测（§5.7） |
 
@@ -867,7 +869,27 @@ type FfmpegInfo struct {
 - **密钥** → 系统钥匙串：`github.com/zalando/go-keyring`（macOS Keychain / Windows Credential Manager）。不可用时降级为 `~/.huaben-factory/secrets.json`（权限 0600）并在 UI 标注"当前以文件方式存储"。
 - **回显**：只返回掩码（`sk-a****f19a`）；提交空字符串 = 保持原值；单独的"清除"动作才删除。
 - **优先级**：settings.json > 环境变量（便于开发调试）> 代码默认值。
-- **生效**：保存即热更新（Provider 每次调用从 `config.Snapshot()` 取值，不缓存客户端实例中的密钥）。
+- **生效**：保存后由 `ConfigService.Save()` 调 `orchestr.BuildProviders()` 重新装配整组 Provider，再经 `Runner.SetProviders()` 原子替换（`atomic.Pointer[Providers]`），无需重启。
+  **例外**：并发闸（`Gates`）的容量由 channel 容量决定，运行中的 goroutine 持有旧 channel，中途替换会让实际并发漂移，故并发相关设置**改动后需重启生效**，设置页对该组字段注明。
+- **测试隔离**：系统钥匙串是**机器全局**命名空间，不随数据目录变化——仅把根目录指向 `t.TempDir()` 并不能隔离密钥，测试跑一次就会把用户真实凭据覆盖成测试值。因此 `store.NewPathsAt()`（仅测试使用）标记 `isolated`，`config.NewSecrets()` 据此强制走临时目录下的文件，绝不触碰钥匙串；`TestSecrets_测试环境不得触碰系统钥匙串` 钉住该行为。
+
+#### 5.10.1 连通性自检（`ConfigService.Test`）
+
+设置页每组配置旁提供"检测"按钮。探针由各 Provider 自行实现（可选接口 `Probe(ctx) error`），
+原则是**不产生计费**，且能把不同故障区分开——只报"失败"会让用户在四五个可能原因之间盲试：
+
+| 通道 | 探针 | 判据 |
+|---|---|---|
+| 文本 | `GET {base}/models`（只读，不耗 token） | 401/403 → 凭据无效；其他 4xx/5xx → 网络或服务异常 |
+| 图像 | `POST /images/generations`，故意传 `size="0x0"` | **400 = 通过**（参数校验器已开始工作，说明鉴权与模型都对）；401/403 → 凭据无效；404 → 模型名不存在或无权访问 |
+| 语音 | 建连 + `tts_session.update` 后立即断开，不发文本 | 401/403 → 需网关访问密钥（报错点名"方舟 API Key 在此网关无效"）；连不上 → 网络 |
+| 合成 | 装配期已校验 ffmpeg 与中文字体 | 能构造出 `FFmpeg` 即可用 |
+
+图像探针刻意选一个**必被参数校验拒绝**的请求：Seedream 没有只读端点，正常出图一次要十几秒且按张计费，
+而 `0x0` 在鉴权与模型解析之后、真正出图之前就被拒，因此既免费又能穿透到足够深的校验层。
+
+缺凭据不是错误：`BuildProviders` 让对应通道退回 `nil`，并在 `Ready.Warnings` 里给出一条可照做的提示，
+前端据此把相应步骤置灰。用户只配一半凭据也能先跑剧本（FR-8.10b 的降级要求）。
 
 配置分组（对应设置页 Tab）：
 
@@ -875,7 +897,7 @@ type FfmpegInfo struct {
 |---|---|
 | 文本 | `text_backend`、`deepseek_api_key`、`deepseek_model`、`deepseek_base_url`、`deepseek_timeout_s` |
 | 图像 | `image_backend`(seedream/fake)、`ark_api_key`、`seedream_model`、`seedream_base_url`、`seedream_image_path`、`panel_width`、`panel_height` |
-| 语音 | `tts_engine`(`ark_realtime` 默认 / `openspeech_v3` / `local_http` / `fake`)、`default_voice_id`、`tts_audio_format`、`tts_sample_rate`、`tts_timeout_s`、`tts_concurrency`；**`ark_realtime` 复用「图像」组的 `ark_api_key`，不额外要凭据**；`openspeech_v3` 才显示 `os_app_id`/`os_access_key`/`os_resource_id`；`local_http` 才显示 `local_tts_base_url` |
+| 语音 | `tts_engine`(`ark_realtime` 默认 / `fake`)、`ark_gateway_key`、`tts_voice`、`ark_tts_base_url`、`ark_tts_model`、`tts_speed`；**`ark_gateway_key` 与「图像」组的 `ark_api_key` 是两套凭据，不可互换**。`openspeech_v3`(形态 C) 与 `local_http` 的协议尚未实测落地，故暂不出现在引擎选项中——UI 不列出未实现的选项 |
 | 合成 | `ffmpeg_path`、`burn_subtitles`、`render_fps`、`video_width`、`video_height`、`subtitle_font_size`、`subtitle_bottom_margin`、`enable_motion` |
 | 资源 | `image_api_concurrency`、`tts_concurrency`、`budget_warn_cny` |
 

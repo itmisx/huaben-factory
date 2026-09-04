@@ -234,3 +234,52 @@ func truncate(s string, n int) string {
 	}
 	return s[:n] + "…"
 }
+
+// Probe 用一个必定被参数校验拒绝的请求探活，因此不出图、不计费。
+// 三种响应可区分三类故障：401/403 = 凭据无效；404 = 模型名不存在或无权限；
+// 400 = 鉴权与模型都对（校验器已经开始看参数了）。
+func (s *Seedream) Probe(ctx context.Context) error {
+	if s.APIKey == "" {
+		return model.Errf(model.CodeArkKeyInvalid, "未配置火山方舟 API Key")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+
+	body, _ := json.Marshal(imgReq{Model: s.Model, Prompt: "connectivity", Size: "0x0"})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		s.BaseURL+s.ImagePath, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+s.APIKey)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := s.client.Do(req)
+	if err != nil {
+		return model.Wrap(err, model.CodeNetworkUnreachable, "无法连接火山方舟")
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
+
+	switch resp.StatusCode {
+	case http.StatusUnauthorized, http.StatusForbidden:
+		return model.Errf(model.CodeArkKeyInvalid, "火山方舟凭据无效（%d）", resp.StatusCode)
+	case http.StatusNotFound:
+		return model.Errf(model.CodeArkKeyInvalid,
+			"模型 %s 不存在或该账号无权访问", s.Model)
+	case http.StatusBadRequest:
+		return nil // 参数被拒 = 鉴权与模型均已通过
+	}
+	if resp.StatusCode >= 500 {
+		return model.Errf(model.CodeNetworkUnreachable,
+			"火山方舟返回 %d：%s", resp.StatusCode, truncateBody(string(raw), 160))
+	}
+	// 2xx：不该发生（0x0 应当被拒），但既然通了就算连通
+	return nil
+}
+
+func truncateBody(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n] + "…"
+}

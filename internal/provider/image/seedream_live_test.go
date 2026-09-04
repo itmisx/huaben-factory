@@ -66,3 +66,30 @@ func TestSeedream_真实生图(t *testing.T) {
 		t.Error("未回传 seed，无法复现")
 	}
 }
+
+// 探针必须不出图、不计费，且能把「凭据无效」与「模型不存在」分开报。
+func TestSeedream_探针(t *testing.T) {
+	key := os.Getenv("HBF_TEST_ARK_KEY")
+	if key == "" {
+		t.Skip("未设置 HBF_TEST_ARK_KEY")
+	}
+	mdl := os.Getenv("HBF_TEST_SEEDREAM_MODEL")
+	if mdl == "" {
+		mdl = "doubao-seedream-3-0-t2i-250415"
+	}
+	base := os.Getenv("HBF_TEST_ARK_BASE")
+	if base == "" {
+		base = "https://ark.cn-beijing.volces.com/api/v3"
+	}
+	ctx := context.Background()
+
+	if err := NewSeedream(key, base, mdl, "").Probe(ctx); err != nil {
+		t.Errorf("有效凭据应探通：%v", err)
+	}
+	if err := NewSeedream("ark-obviously-wrong", base, mdl, "").Probe(ctx); err == nil {
+		t.Error("无效凭据应探测失败")
+	}
+	if err := NewSeedream(key, base, "no-such-model-xyz", "").Probe(ctx); err == nil {
+		t.Error("不存在的模型应探测失败")
+	}
+}

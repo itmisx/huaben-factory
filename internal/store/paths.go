@@ -14,6 +14,11 @@ const AppDirName = ".huaben-factory"
 // Paths 集中所有磁盘路径的推导，避免各处硬编码。
 type Paths struct {
 	Root string // ~/.huaben-factory
+
+	// isolated 标记这是测试用的临时根目录。系统钥匙串是**机器全局**命名空间，
+	// 不随 Root 变化，因此仅隔离目录并不能隔离密钥——测试跑一次就会把
+	// 用户真实凭据覆盖成测试值。置位后密钥一律走临时目录下的文件。
+	isolated bool
 }
 
 func NewPaths() (Paths, error) {
@@ -24,8 +29,12 @@ func NewPaths() (Paths, error) {
 	return Paths{Root: filepath.Join(home, AppDirName)}, nil
 }
 
-// NewPathsAt 用于测试：把根目录指向临时目录。
-func NewPathsAt(root string) Paths { return Paths{Root: root} }
+// NewPathsAt 用于测试：根目录指向临时目录，且不触碰系统钥匙串。
+func NewPathsAt(root string) Paths { return Paths{Root: root, isolated: true} }
+
+// UsesSystemKeyring 报告密钥是否应存入系统钥匙串。
+// 测试环境返回 false，避免污染用户的真实凭据。
+func (p Paths) UsesSystemKeyring() bool { return !p.isolated }
 
 func (p Paths) Registry() string        { return filepath.Join(p.Root, "registry.json") }
 func (p Paths) Settings() string        { return filepath.Join(p.Root, "settings.json") }

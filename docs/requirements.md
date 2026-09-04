@@ -31,7 +31,7 @@
 | D1 | 客户端框架 | **Wails v3（Beta，锁定 v3.0.0-beta.16）+ Vue 3 + TypeScript** | 单 Go 二进制、原生 WebView（不带 Chromium）、体积 10–20MB；选 v3 而非 v2 是为了 Service 架构、多窗口、内置系统托盘/单实例、Task 构建系统与更完整的 TS 绑定生成——代价是 Beta 期需锁版本（见 R11） |
 | D2 | 图像生成 | **仅在线 Seedream（火山方舟）**，删除本地 SDXL 后端 | 用户明确要求；CPU 本地出图数分钟/张不具备可用性 |
 | D3 | 语音合成 | **在线为主（火山方舟 `doubao-tts`）**，Provider 层预留 `local_http` 后端 | 不打包任何 Python 运行时；离线诉求由"对接用户自建本地 TTS 服务"兜底 |
-| D3b | 语音接入形态 | **形态 B：火山方舟 Realtime API**（`wss://ai-gateway.vei.volces.com/v1/realtime?model=doubao-tts`，鉴权 `Authorization: Bearer $ARK_API_KEY`） | 与 Seedream **共用同一个 Ark API Key**，配置页只填一份凭据；代价是 WebSocket 事件协议而非单次 HTTP POST（见 §5.4 与技术方案 §5.6） |
+| D3b | 语音接入形态 | **形态 B：边缘大模型网关 Realtime API**（`wss://ai-gateway.vei.volces.com/v1/realtime?model=doubao-tts`，鉴权 `Authorization: Bearer $ARK_GATEWAY_KEY`） | ⚠️ **凭据不复用**：该网关只认自己控制台签发的网关访问密钥，且需在密钥上绑定 Doubao-语音合成模型；方舟 API Key 打过去返回 `30070102 The API Key is invalid`（2026-09-04 实测）。选形态 B 最初的「共用一份凭据」理由不成立，保留形态 B 是因为其事件协议已实现且支持流式；代价是 WebSocket 而非单次 HTTP POST（见 §5.4 与技术方案 §5.6） |
 | D4 | 视频合成 | **调用系统 ffmpeg**，删除 Remotion | 不打包 ffmpeg 二进制（体积/授权/签名成本）；启动自检 + 缺失引导安装 |
 | D5 | 数据格式 | **磁盘布局与 JSON Schema 与旧项目保持兼容** | 旧项目已有产物可被新客户端直接打开，重构不作废历史数据 |
 | D6 | 通信方式 | Wails Bindings（替代 REST）+ Runtime Events（替代 SSE） | 去掉 HTTP 层，无端口占用、无跨域、无"后端起没起来"问题 |
@@ -44,7 +44,7 @@
 | 生图（Seedream API） | ✅ | ✅ 保留 | 唯一图像后端 |
 | 生图（本地 SDXL / IP-Adapter / LoRA） | ✅ | ❌ **删除** | D2 |
 | 配音（本地 CosyVoice2 / F5-TTS） | ✅ | ❌ **删除**（改在线） | D3 |
-| 配音（在线 TTS） | ❌ | ✅ **新增** | 火山方舟 `doubao-tts`（复用 Ark Key） |
+| 配音（在线 TTS） | ❌ | ✅ **新增** | 边缘大模型网关 `doubao-tts`（独立的网关访问密钥） |
 | 配音（对接自建本地 TTS 服务） | ❌ | 🅿️ P1 预留接口 | D3 |
 | 字幕/时间轴 | ✅ | ✅ 保留 | 算法等价移植 |
 | 合成（Remotion） | ✅ | ❌ **删除** | D4 |
@@ -209,6 +209,7 @@
 | 编号 | 需求 | 优先级 |
 |---|---|---|
 | FR-3.1 | 唯一图像后端 = Seedream（火山方舟），默认档 `doubao-seedream-3-0-t2i-250415`，模型名可在设置页改（为升档 4.0+/5.0 Lite 留口） | P0 |
+| FR-3.1b | 默认出图尺寸 **2560×1440**：Seedream 5.0 要求宽×高 ≥ 3,686,400 像素，低于此值服务端直接拒绝；该尺寸同时高于 1080p 成片分辨率，缩放铺满时不产生放大模糊。设置页对宽高字段标注此约束 | P0 |
 | FR-3.2 | 统一风格锚点模板（黑白档 / 淡彩档两档），全部分镜复用同一段锚点 | P0 |
 | FR-3.3 | 角色一致性：首次出场角色先生成**定妆图**存 `input/<char_id>.png`，后续含该角色的分镜以定妆图为参考图；MVP 角色 ≤2 验证 | P0 |
 | FR-3.4 | 尺寸按故事画幅（16:9 / 9:16）一次生成到位，不做二次裁剪 | P0 |
@@ -223,7 +224,7 @@
 
 | 编号 | 需求 | 优先级 |
 |---|---|---|
-| FR-4.1 | 默认引擎 = 火山方舟 `doubao-tts`（Realtime WebSocket，复用 Ark API Key）；Provider 层抽象，设置页可切换引擎 | P0 |
+| FR-4.1 | 默认引擎 = 边缘大模型网关 `doubao-tts`（Realtime WebSocket，凭据为独立的网关访问密钥 `ark_gateway_key`）；Provider 层抽象，设置页可切换引擎 | P0 |
 | FR-4.1b | **连接复用**：一条 WebSocket 连接按 `input_text.append → input_text.done → response.audio.delta* → response.audio.done` 顺序合成多句，一次 run 复用一条连接，不逐句重连 | P0 |
 | FR-4.1c | 连接健壮性：会话中断/超时自动重连并从未完成的句子续合成；连接失败降级为逐句重建连接 | P0 |
 | FR-4.2 | **音色管理**：展示可用音色（预置音色 ID 如 `zh_female_*_moon_bigtts`，或声音复刻得到的自定义音色 ID），可试听；旁白与每个角色各自绑定一个音色 | P0 |
@@ -496,7 +497,8 @@ type Composer interface {       // ffmpeg
 | R1 | Seedream 对"白板手绘漫画"风格遵循度不足、跨格风格漂移 | 高 | 统一风格锚点 + 定妆图参考 + 固定 seed；MVP 角色 ≤2 |
 | R2 | 多角色形象一致性受 API 参考图能力限制 | 高 | 定妆图 + 图生图复用；能力不足时退化为"强文字约束 + 固定 seed"并在 UI 说明局限 |
 | R3 | **系统 ffmpeg 缺失或版本/编译选项差异**（无 libass、无 drawtext、编码器缺失） | 高 | 字幕由 Go 侧渲染成位图叠加（不依赖 libass）；启动自检探测可用编码器；给出明确安装引导与手动指定路径 |
-| R4 | **TTS 走 WebSocket 事件协议**（形态 B），比单次 HTTP 复杂：需处理会话建立、事件收发、分片拼接、连接中断重连、并发连接管理 | 中 | 封装在 `provider/tts/ark_realtime.go` 内部，对上层仍是一次 `Synthesize()` 调用；M2 先做最小连通性 spike（连上→合成一句→落盘）再接流水线；同时实现 `openspeech_v3` HTTP 后端作为同接口的备选（见 Q1） |
+| R4 | **TTS 走 WebSocket 事件协议**（形态 B），比单次 HTTP 复杂：需处理会话建立、事件收发、分片拼接、连接中断重连、并发连接管理 | 中 | 封装在 `provider/tts/ark.go` 内部，对上层仍是一次 `Synthesize()` 调用；连通性探针（`Probe`，只建连不发文本，不计费）已就位 |
+| R4b | **形态 B 的凭据独立于方舟 API Key**（2026-09-04 实测 401 / `30070102`）：用户须另在「边缘大模型网关」控制台签发访问密钥并绑定语音模型 | 中 | 配置项拆为 `ark_api_key`（生图）与 `ark_gateway_key`（语音）两项，设置页帮助文案直接写明来源；探针失败时的报错点名「需要网关访问密钥，方舟 API Key 在此网关无效」，避免用户反复核对错的那把钥匙。形态 C 作为备选仍未实现——其线上协议在公开资料中存在多个互相矛盾的版本（头字段 `X-Api-Key` vs `Authorization: Bearer;token`、Resource Id 取值 `volc.service_type.10029` vs `seed-tts-2.0`），须待拿到凭据实测后再落地，不凭猜测实现 |
 | R5 | 在线 TTS 音色列表/复刻能力随服务商变动 | 中 | Provider 抽象 + 音色列表动态拉取；预留 `local_http` 通道 |
 | R6 | macOS 未签名导致 Gatekeeper 拦截、Windows SmartScreen 警告 | 中 | 优先申请签名证书；未签名版本在下载页与首启页给出绕过说明 |
 | R7 | Wails 在特定系统上的 WebView 兼容问题（Windows 缺 WebView2、macOS WebKit 差异） | 中 | 安装器自带 WebView2 bootstrapper；前端避免使用过新的 Web API，Vite 构建目标降级 |
@@ -511,7 +513,7 @@ type Composer interface {       // ffmpeg
 
 | # | 问题 | 影响 | 建议默认 |
 |---|---|---|---|
-| Q1 | ~~火山语音合成的接入形态与凭据组织~~ → **✅ 已关闭：选形态 B（火山方舟 Realtime API，`model=doubao-tts`），复用 Seedream 的 Ark API Key，配置页只需一份凭据**。备选形态 C（`POST openspeech.bytedance.com/api/v3/tts/unidirectional`，纯 HTTP，凭据为 App ID + Access Token + Resource Id）作为同接口的第二后端保留 | — | 已确认 |
+| Q1 | ~~火山语音合成的接入形态与凭据组织~~ → **✅ 已关闭：选形态 B（边缘大模型网关 Realtime API，`model=doubao-tts`）**。⚠️ 已实测修正：凭据**不能**复用 Seedream 的 Ark API Key，须单独签发网关访问密钥（见 D3b / R4b）。备选形态 C（`POST openspeech.bytedance.com/api/v3/tts/unidirectional`，纯 HTTP，凭据为 App ID + Access Token + Resource Id）保留为同接口的第二后端，待实测后实现 | — | 已确认 |
 | Q2 | 音色复刻（clone）是否进 v1.0？需另行开通服务并有训练流程 | M4 排期 | v1.0 只做预置音色，复刻列为 P1 |
 | Q3 | 是否需要"每格入场动效 + 转场"，还是纯静帧切换即可 | M6 复杂度 | 做轻微缩放 + 淡入淡出，不做复杂转场 |
 | Q4 | UI 组件库选型（Naive UI / Element Plus / 纯自研样式） | M8 开发效率与观感 | Naive UI（主题切换与体积占优），沿用旧项目 `design/` 的视觉稿 |

@@ -310,3 +310,36 @@ func truncate(s string, n int) string {
 	}
 	return s[:n] + "…"
 }
+
+// Probe 只验凭据与网络，不产生 token 消耗：GET /models 是免费只读端点。
+func (d *DeepSeek) Probe(ctx context.Context) error {
+	if d.APIKey == "" {
+		return model.Errf(model.CodeDeepSeekKeyInvalid, "未配置 DeepSeek API Key")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+
+	url := strings.TrimRight(d.BaseURL, "/") + "/models"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+d.APIKey)
+	resp, err := d.client.Do(req)
+	if err != nil {
+		return model.Wrap(err, model.CodeNetworkUnreachable, "无法连接 DeepSeek")
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
+
+	switch {
+	case resp.StatusCode == http.StatusUnauthorized, resp.StatusCode == http.StatusForbidden:
+		return model.Errf(model.CodeDeepSeekKeyInvalid, "DeepSeek 凭据无效（%d）", resp.StatusCode)
+	case resp.StatusCode >= 400:
+		return model.Errf(model.CodeNetworkUnreachable,
+			"DeepSeek 返回 %d：%s", resp.StatusCode, truncate(string(body), 160))
+	}
+	// 模型名是否存在这里不判：/models 只列出账号可见模型，
+	// 而实际可用性还受地域与灰度影响，误报比漏报更烦人。
+	return nil
+}

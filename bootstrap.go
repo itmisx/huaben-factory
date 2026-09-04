@@ -5,45 +5,42 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"huaben-factory/internal/ffbin"
+	"huaben-factory/internal/config"
 	"huaben-factory/internal/orchestr"
-	"huaben-factory/internal/provider/composer"
-	"huaben-factory/internal/provider/image"
-	"huaben-factory/internal/provider/text"
-	"huaben-factory/internal/provider/tts"
 	"huaben-factory/internal/services"
 	"huaben-factory/internal/store"
 )
 
 // deps 是依赖容器，在 main 中构造一次后注入各 Service。
-// 构造顺序：paths → store → bus → deps。此处不做任何 I/O 之外的重活，
-// 真正的加载在各 Service 的 ServiceStartup 里完成。
+// 构造顺序：paths → settings → store → bus → providers → runner。
+//
+// 这里必须把 settings 先加载出来：Provider 组由配置决定，而 Service 的
+// ServiceStartup 晚于 bootstrap，等到那时再装配就赶不上首个 run。
+// ConfigService.ServiceStartup 会再 Load 一次，是幂等的。
 func bootstrap() (*services.Deps, error) {
 	paths, err := store.NewPaths()
 	if err != nil {
 		return nil, err
 	}
+	cfg := config.New(paths)
+	if err := cfg.Load(); err != nil {
+		return nil, err
+	}
+
 	st := store.New(paths)
 	bus := orchestr.NewBus()
 
-	// M1 用 fake 三件套：不联网、不计费，即可跑通全链路。
-	// M2 接入真实 Provider 时只换这里，编排层不动。
-	ff := ffbin.Detect(context.Background(), "")
-	prov := orchestr.Providers{
-		Text:  text.NewFake(),
-		Image: image.NewFake(),
-		TTS:   tts.NewFake(),
-	}
-	if ff.Found {
-		prov.FfprobePath = ff.FfprobePath // 时长以实测为准
-		// 合成器依赖 ffmpeg 与中文字体；任一缺失则第⑤步不可用，
-		// 但①—④步照常工作（PRD FR-8.10b 的降级要求）
-		if c, err := composer.NewFFmpeg(ff.FfmpegPath, ff.PickVideoEncoder()); err == nil {
-			prov.Composer = c
-		}
-	}
-	runner := orchestr.NewRunner(st, bus, prov, orchestr.NewGates(2, 2))
-	return services.NewDeps(st, bus, runner), nil
+	// 缺凭据不阻断启动：对应通道为 nil，设置页的 Ready 会告知哪一步不可用。
+	prov, _ := orchestr.BuildProviders(context.Background(), cfg)
+
+	// 并发闸容量在此固定：运行中的 goroutine 持有 channel，
+	// 中途替换会让容量漂移，故并发设置的改动需重启生效。
+	gates := orchestr.NewGates(
+		cfg.Int(config.KeyImageConcurrency, 2),
+		cfg.Int(config.KeyTTSConcurrency, 2),
+	)
+	runner := orchestr.NewRunner(st, bus, prov, gates)
+	return services.NewDeps(st, bus, runner, cfg), nil
 }
 
 // wailsEmitter 把事件总线接到 Wails 的事件系统上。

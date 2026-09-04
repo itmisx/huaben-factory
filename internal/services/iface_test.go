@@ -9,4 +9,5 @@ var (
 	_ application.ServiceStartup = (*ProjectService)(nil)
 	_ application.ServiceStartup = (*StoryService)(nil)
 	_ application.ServiceStartup = (*SystemService)(nil)
+	_ application.ServiceStartup = (*ConfigService)(nil)
 )

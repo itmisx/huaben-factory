@@ -45,6 +45,7 @@ func main() {
 		Services: []application.Service{
 			application.NewService(services.NewProjectService(deps)),
 			application.NewService(services.NewStoryService(deps)),
+			application.NewService(services.NewConfigService(deps)),
 			application.NewService(systemSvc),
 			// 带 Route 的服务：WebView 通过 http://wails.localhost/artifacts/... 取素材
 			application.NewServiceWithOptions(

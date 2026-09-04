@@ -3,20 +3,59 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import { Create as $Create } from "@wailsio/runtime";
+
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as config$0 from "../config/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as model$0 from "../model/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as orchestr$0 from "../orchestr/models.js";
 
 /**
  * AppInfo 供关于页展示。
  */
-export interface AppInfo {
+export class AppInfo {
     "version": string;
     "buildTime": string;
     "dataDir": string;
     "os": string;
     "arch": string;
+
+    /** Creates a new AppInfo instance. */
+    constructor($$source: Partial<AppInfo> = {}) {
+        if (!("version" in $$source)) {
+            this["version"] = "";
+        }
+        if (!("buildTime" in $$source)) {
+            this["buildTime"] = "";
+        }
+        if (!("dataDir" in $$source)) {
+            this["dataDir"] = "";
+        }
+        if (!("os" in $$source)) {
+            this["os"] = "";
+        }
+        if (!("arch" in $$source)) {
+            this["arch"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new AppInfo instance from a string or object.
+     */
+    static createFrom($$source: any = {}): AppInfo {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new AppInfo($$parsedSource as Partial<AppInfo>);
+    }
 }
 
-export interface CreateProjectIn {
+export class CreateProjectIn {
     "name": string;
     "description": string;
 
@@ -24,12 +63,35 @@ export interface CreateProjectIn {
      * 留空则落在 ~/.huaben-factory/projects/<id>/
      */
     "workDir": string;
+
+    /** Creates a new CreateProjectIn instance. */
+    constructor($$source: Partial<CreateProjectIn> = {}) {
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("description" in $$source)) {
+            this["description"] = "";
+        }
+        if (!("workDir" in $$source)) {
+            this["workDir"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CreateProjectIn instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CreateProjectIn {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new CreateProjectIn($$parsedSource as Partial<CreateProjectIn>);
+    }
 }
 
 /**
  * CreateStoryIn 不含角色：角色表是编剧的产出而非用户输入（PRD FR-2.5b）。
  */
-export interface CreateStoryIn {
+export class CreateStoryIn {
     "title": string;
 
     /**
@@ -56,25 +118,100 @@ export interface CreateStoryIn {
      * whiteboard_bw | whiteboard_color
      */
     "style": string;
+
+    /** Creates a new CreateStoryIn instance. */
+    constructor($$source: Partial<CreateStoryIn> = {}) {
+        if (!("title" in $$source)) {
+            this["title"] = "";
+        }
+        if (!("topic" in $$source)) {
+            this["topic"] = "";
+        }
+        if (!("script" in $$source)) {
+            this["script"] = "";
+        }
+        if (!("durationS" in $$source)) {
+            this["durationS"] = 0;
+        }
+        if (!("aspectRatio" in $$source)) {
+            this["aspectRatio"] = "";
+        }
+        if (!("style" in $$source)) {
+            this["style"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CreateStoryIn instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CreateStoryIn {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new CreateStoryIn($$parsedSource as Partial<CreateStoryIn>);
+    }
 }
 
 /**
  * ProjectView 是列表页与侧栏所需的投影。统计数字由摘要现算，不读 story.json。
  */
-export interface ProjectView {
+export class ProjectView {
     "projectId": string;
     "name": string;
     "description": string;
     "workDir": string;
     "stats": model$0.ProjectStats;
-    "stories": model$0.StorySummary[] | null;
+    "stories": model$0.StorySummary[];
     "updatedAt": string;
+
+    /** Creates a new ProjectView instance. */
+    constructor($$source: Partial<ProjectView> = {}) {
+        if (!("projectId" in $$source)) {
+            this["projectId"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("description" in $$source)) {
+            this["description"] = "";
+        }
+        if (!("workDir" in $$source)) {
+            this["workDir"] = "";
+        }
+        if (!("stats" in $$source)) {
+            this["stats"] = (new model$0.ProjectStats());
+        }
+        if (!("stories" in $$source)) {
+            this["stories"] = [];
+        }
+        if (!("updatedAt" in $$source)) {
+            this["updatedAt"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ProjectView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ProjectView {
+        const $$createField4_0 = $$createType0;
+        const $$createField5_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("stats" in $$parsedSource) {
+            $$parsedSource["stats"] = $$createField4_0($$parsedSource["stats"]);
+        }
+        if ("stories" in $$parsedSource) {
+            $$parsedSource["stories"] = $$createField5_0($$parsedSource["stories"]);
+        }
+        return new ProjectView($$parsedSource as Partial<ProjectView>);
+    }
 }
 
 /**
  * RegenOpt 是重绘弹层的入参。
  */
-export interface RegenOpt {
+export class RegenOpt {
     "promptOverride": string;
     "seed": number | null;
 
@@ -82,12 +219,83 @@ export interface RegenOpt {
      * 写回故事板，还是仅本次生效
      */
     "persist": boolean;
+
+    /** Creates a new RegenOpt instance. */
+    constructor($$source: Partial<RegenOpt> = {}) {
+        if (!("promptOverride" in $$source)) {
+            this["promptOverride"] = "";
+        }
+        if (!("seed" in $$source)) {
+            this["seed"] = null;
+        }
+        if (!("persist" in $$source)) {
+            this["persist"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RegenOpt instance from a string or object.
+     */
+    static createFrom($$source: any = {}): RegenOpt {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new RegenOpt($$parsedSource as Partial<RegenOpt>);
+    }
+}
+
+/**
+ * SettingsView 一次性给出表单渲染所需的全部信息，避免前端多次往返。
+ */
+export class SettingsView {
+    "fields": config$0.Field[];
+    "values": { [_ in string]?: string };
+    "secretStorage": string;
+    "ready": orchestr$0.Ready;
+
+    /** Creates a new SettingsView instance. */
+    constructor($$source: Partial<SettingsView> = {}) {
+        if (!("fields" in $$source)) {
+            this["fields"] = [];
+        }
+        if (!("values" in $$source)) {
+            this["values"] = {};
+        }
+        if (!("secretStorage" in $$source)) {
+            this["secretStorage"] = "";
+        }
+        if (!("ready" in $$source)) {
+            this["ready"] = (new orchestr$0.Ready());
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SettingsView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): SettingsView {
+        const $$createField0_0 = $$createType4;
+        const $$createField1_0 = $$createType5;
+        const $$createField3_0 = $$createType6;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("fields" in $$parsedSource) {
+            $$parsedSource["fields"] = $$createField0_0($$parsedSource["fields"]);
+        }
+        if ("values" in $$parsedSource) {
+            $$parsedSource["values"] = $$createField1_0($$parsedSource["values"]);
+        }
+        if ("ready" in $$parsedSource) {
+            $$parsedSource["ready"] = $$createField3_0($$parsedSource["ready"]);
+        }
+        return new SettingsView($$parsedSource as Partial<SettingsView>);
+    }
 }
 
 /**
  * StoryView 是工作台所需的全量快照。进入工作台时拉一次，其后靠事件增量更新。
  */
-export interface StoryView {
+export class StoryView {
     "projectId": string;
     "storyId": string;
     "title": string;
@@ -95,7 +303,7 @@ export interface StoryView {
     "topic": string;
     "script": string;
     "status": model$0.StoryStatus;
-    "stages": { [_ in string]?: model$0.StageState } | null;
+    "stages": { [_ in string]?: model$0.StageState };
     "storyboard"?: model$0.Storyboard | null;
     "error"?: string;
 
@@ -114,18 +322,143 @@ export interface StoryView {
      * 为真时故事板与基本信息置只读
      */
     "running": boolean;
+
+    /** Creates a new StoryView instance. */
+    constructor($$source: Partial<StoryView> = {}) {
+        if (!("projectId" in $$source)) {
+            this["projectId"] = "";
+        }
+        if (!("storyId" in $$source)) {
+            this["storyId"] = "";
+        }
+        if (!("title" in $$source)) {
+            this["title"] = "";
+        }
+        if (!("episode" in $$source)) {
+            this["episode"] = 0;
+        }
+        if (!("topic" in $$source)) {
+            this["topic"] = "";
+        }
+        if (!("script" in $$source)) {
+            this["script"] = "";
+        }
+        if (!("status" in $$source)) {
+            this["status"] = model$0.StoryStatus.$zero;
+        }
+        if (!("stages" in $$source)) {
+            this["stages"] = {};
+        }
+        if (!("maxReadyStage" in $$source)) {
+            this["maxReadyStage"] = 0;
+        }
+        if (!("firstIncomplete" in $$source)) {
+            this["firstIncomplete"] = "";
+        }
+        if (!("running" in $$source)) {
+            this["running"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new StoryView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): StoryView {
+        const $$createField7_0 = $$createType7;
+        const $$createField8_0 = $$createType9;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("stages" in $$parsedSource) {
+            $$parsedSource["stages"] = $$createField7_0($$parsedSource["stages"]);
+        }
+        if ("storyboard" in $$parsedSource) {
+            $$parsedSource["storyboard"] = $$createField8_0($$parsedSource["storyboard"]);
+        }
+        return new StoryView($$parsedSource as Partial<StoryView>);
+    }
+}
+
+/**
+ * TestResult 是连通性自检的结果。Code 供前端做针对性引导（如跳转控制台）。
+ */
+export class TestResult {
+    "channel": string;
+    "ok": boolean;
+    "message": string;
+    "code"?: string;
+
+    /** Creates a new TestResult instance. */
+    constructor($$source: Partial<TestResult> = {}) {
+        if (!("channel" in $$source)) {
+            this["channel"] = "";
+        }
+        if (!("ok" in $$source)) {
+            this["ok"] = false;
+        }
+        if (!("message" in $$source)) {
+            this["message"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new TestResult instance from a string or object.
+     */
+    static createFrom($$source: any = {}): TestResult {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new TestResult($$parsedSource as Partial<TestResult>);
+    }
 }
 
 /**
  * Update 仅接受名称与简介。工作目录一经绑定即锁定（PRD FR-8.1c），
  * 因此入参里刻意没有 workDir 字段。
  */
-export interface UpdateProjectIn {
+export class UpdateProjectIn {
     "name": string;
     "description": string;
+
+    /** Creates a new UpdateProjectIn instance. */
+    constructor($$source: Partial<UpdateProjectIn> = {}) {
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("description" in $$source)) {
+            this["description"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new UpdateProjectIn instance from a string or object.
+     */
+    static createFrom($$source: any = {}): UpdateProjectIn {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new UpdateProjectIn($$parsedSource as Partial<UpdateProjectIn>);
+    }
 }
 
 /**
  * UpdateStoryIn 是基本信息表单的入参，与新建共用同一组字段。
  */
+export const UpdateStoryIn = CreateStoryIn;
+
+/**
+ * UpdateStoryIn 是基本信息表单的入参，与新建共用同一组字段。
+ */
 export type UpdateStoryIn = CreateStoryIn;
+
+// Private type creation functions
+const $$createType0 = model$0.ProjectStats.createFrom;
+const $$createType1 = model$0.StorySummary.createFrom;
+const $$createType2 = $Create.Array($$createType1);
+const $$createType3 = config$0.Field.createFrom;
+const $$createType4 = $Create.Array($$createType3);
+const $$createType5 = $Create.Map($Create.Any, $Create.Any);
+const $$createType6 = orchestr$0.Ready.createFrom;
+const $$createType7 = $Create.Map($Create.Any, $Create.Any);
+const $$createType8 = model$0.Storyboard.createFrom;
+const $$createType9 = $Create.Nullable($$createType8);

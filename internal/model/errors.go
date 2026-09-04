@@ -1,6 +1,9 @@
 package model
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
 
 // 错误码。前端按 Code 决定 UI 走向（如 ARK_KEY_INVALID 直接跳设置页），
 // 因此这里是契约的一部分，新增需同步 docs/technical-design.md §5.11。
@@ -67,4 +70,17 @@ func (e *AppError) Retryable() bool {
 	default:
 		return false
 	}
+}
+
+// CodeOf 取出错误码，非 AppError 一律归为 INTERNAL。
+// 供服务层把错误摊平成结构化结果（如连通性自检）时使用。
+func CodeOf(err error) string {
+	if err == nil {
+		return ""
+	}
+	var ae *AppError
+	if errors.As(err, &ae) {
+		return ae.Code
+	}
+	return CodeInternal
 }
