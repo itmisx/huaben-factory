@@ -8,7 +8,7 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
+import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -30,11 +30,15 @@ export function Cancel(projectID: string, storyID: string): $CancellablePromise<
  * 这也是跨剧集"转移"的替代方案：故事目录物理隶属所属项目，不支持真正的移动。
  */
 export function Clone(projectID: string, storyID: string): $CancellablePromise<$models.StoryView | null> {
-    return $Call.ByID(1706442701, projectID, storyID);
+    return $Call.ByID(1706442701, projectID, storyID).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 export function Create(projectID: string, $in: $models.CreateStoryIn): $CancellablePromise<$models.StoryView | null> {
-    return $Call.ByID(3977639668, projectID, $in);
+    return $Call.ByID(3977639668, projectID, $in).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 export function Delete(projectID: string, storyID: string): $CancellablePromise<void> {
@@ -42,7 +46,9 @@ export function Delete(projectID: string, storyID: string): $CancellablePromise<
 }
 
 export function Get(projectID: string, storyID: string): $CancellablePromise<$models.StoryView | null> {
-    return $Call.ByID(583186924, projectID, storyID);
+    return $Call.ByID(583186924, projectID, storyID).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 /**
@@ -75,6 +81,15 @@ export function Run(projectID: string, storyID: string, req: orchestr$0.RunReque
  * Update 保存基本信息，并返回**被置为失效的阶段列表**供前端就地提示。
  * 不同字段的波及范围不同，这里是唯一的判定处——前端不得自行推断（PRD FR-8.2c）。
  */
-export function Update(projectID: string, storyID: string, $in: $models.UpdateStoryIn): $CancellablePromise<[$models.StoryView | null, string[] | null]> {
-    return $Call.ByID(3895347537, projectID, storyID, $in);
+export function Update(projectID: string, storyID: string, $in: $models.UpdateStoryIn): $CancellablePromise<[$models.StoryView | null, string[]]> {
+    return $Call.ByID(3895347537, projectID, storyID, $in).then(($result: any) => {
+        $result[0] = $$createType1($result[0]);
+        $result[1] = $$createType2($result[1]);
+        return $result;
+    });
 }
+
+// Private type creation functions
+const $$createType0 = $models.StoryView.createFrom;
+const $$createType1 = $Create.Nullable($$createType0);
+const $$createType2 = $Create.Array($Create.Any);

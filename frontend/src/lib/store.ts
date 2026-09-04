@@ -1,0 +1,135 @@
+// 应用级状态。刻意不引 vue-router：屏幕数量有限，一个 nav 对象比路由表更直白，
+// 且桌面端没有 URL 可分享，路由带来的收益基本为零。
+import { reactive, ref } from 'vue'
+import { Events } from '@wailsio/runtime'
+import { ProjectService, SystemService } from '../../bindings/huaben-factory/internal/services'
+import type { ProjectView } from '../../bindings/huaben-factory/internal/services/models'
+import type { AppInfo } from '../../bindings/huaben-factory/internal/services/models'
+import type { Info as FfmpegInfo } from '../../bindings/huaben-factory/internal/ffbin/models'
+import type { StoryStatus } from '../../bindings/huaben-factory/internal/model/models'
+
+export type View = 'projects' | 'stories' | 'workbench' | 'settings'
+
+export const nav = reactive({
+  view: 'projects' as View,
+  projectId: '',
+  storyId: '',
+})
+
+export const projects = ref<ProjectView[]>([])
+export const ffmpeg = ref<FfmpegInfo | null>(null)
+export const appInfo = ref<AppInfo | null>(null)
+export const expanded = reactive<Record<string, boolean>>({})
+
+export function project(id: string): ProjectView | undefined {
+  return projects.value.find((p) => p.projectId === id)
+}
+
+export function currentProject(): ProjectView | undefined {
+  return project(nav.projectId)
+}
+
+// ── 导航 ──────────────────────────────────────────────
+
+export function goProjects() {
+  nav.view = 'projects'
+  nav.projectId = ''
+  nav.storyId = ''
+}
+
+export function goStories(projectId: string) {
+  nav.view = 'stories'
+  nav.projectId = projectId
+  nav.storyId = ''
+  expanded[projectId] = true
+}
+
+export function goWorkbench(projectId: string, storyId: string) {
+  nav.view = 'workbench'
+  nav.projectId = projectId
+  nav.storyId = storyId
+  expanded[projectId] = true
+}
+
+export function goSettings() {
+  nav.view = 'settings'
+}
+
+// ── 提示条 ────────────────────────────────────────────
+// 后端错误统一是 AppError，Wails 把它 reject 过来时已是 {code, message}。
+// 这里只取 message：code 供需要分流的调用方自己读。
+
+export type Toast = { id: number; kind: 'err' | 'ok'; text: string }
+export const toasts = ref<Toast[]>([])
+let toastSeq = 0
+
+export function toast(text: string, kind: 'err' | 'ok' = 'err') {
+  const id = ++toastSeq
+  toasts.value.push({ id, kind, text })
+  setTimeout(() => {
+    toasts.value = toasts.value.filter((t) => t.id !== id)
+  }, kind === 'err' ? 6000 : 3000)
+}
+
+export function errText(e: unknown): string {
+  if (e && typeof e === 'object') {
+    const o = e as Record<string, unknown>
+    if (typeof o.message === 'string' && o.message) return o.message
+  }
+  return String(e)
+}
+
+export function errCode(e: unknown): string {
+  if (e && typeof e === 'object') {
+    const o = e as Record<string, unknown>
+    if (typeof o.code === 'string') return o.code
+  }
+  return ''
+}
+
+/** 把一次会失败的后端调用包起来：失败弹提示并返回 null，调用方只需判空。 */
+export async function attempt<T>(fn: () => Promise<T>): Promise<T | null> {
+  try {
+    return await fn()
+  } catch (e) {
+    toast(errText(e))
+    return null
+  }
+}
+
+// ── 数据 ──────────────────────────────────────────────
+
+export async function refreshProjects() {
+  const list = await attempt(() => ProjectService.List())
+  if (list !== null) projects.value = list ?? []
+}
+
+/** 局部刷新一个项目，避免整表重拉导致侧栏闪动。 */
+export async function refreshProject(projectId: string) {
+  const p = await attempt(() => ProjectService.Get(projectId))
+  if (!p) return
+  const i = projects.value.findIndex((x) => x.projectId === projectId)
+  if (i >= 0) projects.value[i] = p
+  else projects.value.push(p)
+}
+
+export async function bootstrap() {
+  await refreshProjects()
+  ffmpeg.value = await SystemService.FfmpegStatus()
+  appInfo.value = await SystemService.AppInfo()
+
+  Events.On('app:ffmpeg', (ev: any) => {
+    ffmpeg.value = ev.data
+  })
+
+  // 全局故事状态：驱动侧栏状态点。没有这条通道，未打开的故事状态无从更新。
+  Events.On('app:story-status', (ev: any) => {
+    const d = ev?.data as { projectId?: string; storyId?: string; status?: StoryStatus }
+    if (!d?.projectId || !d?.storyId) return
+    const p = project(d.projectId)
+    const s = p?.stories?.find((x) => x.storyId === d.storyId)
+    if (s && d.status) s.status = d.status
+    // 统计数字（已成片/运行中/待修复）由后端汇总，拿事件当触发器回填
+    void refreshProject(d.projectId)
+  })
+}

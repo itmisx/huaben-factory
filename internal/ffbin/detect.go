@@ -84,7 +84,7 @@ func Detect(ctx context.Context, ffmpegPath string) Info {
 		return info
 	}
 	info.Found = true
-	info.Version = firstLine(run(ctx, mp, "-version"))
+	info.Version = parseVersion(run(ctx, mp, "-version"))
 	info.Encoders = parseEncoders(run(ctx, mp, "-hide_banner", "-encoders"))
 	return info
 }
@@ -112,6 +112,21 @@ func firstLine(s string) string {
 		s = s[:i]
 	}
 	return strings.TrimSpace(s)
+}
+
+// parseVersion 从 `ffmpeg -version` 首行取出版本号本身。
+// 首行形如 "ffmpeg version 8.1.1 Copyright (c) 2000-2026 the FFmpeg developers"，
+// 整行塞进侧栏会折成四行，所以只留 "8.1.1"。发行版常带后缀
+// （如 "n7.1-Ubuntu"、"7.1.1_1"），一并保留——那是版本的一部分。
+func parseVersion(out string) string {
+	line := firstLine(out)
+	fields := strings.Fields(line)
+	for i, f := range fields {
+		if f == "version" && i+1 < len(fields) {
+			return fields[i+1]
+		}
+	}
+	return line
 }
 
 // parseEncoders 从 `ffmpeg -encoders` 输出里提取编码器名。

@@ -1,0 +1,170 @@
+<script setup lang="ts">
+import { computed, onUnmounted, ref, watch } from 'vue'
+import StatusBadge from '../components/StatusBadge.vue'
+import StatusDot from '../components/StatusDot.vue'
+import StepInfo from '../components/steps/StepInfo.vue'
+import StepStoryboard from '../components/steps/StepStoryboard.vue'
+import StepImage from '../components/steps/StepImage.vue'
+import StepAudio from '../components/steps/StepAudio.vue'
+import StepTiming from '../components/steps/StepTiming.vue'
+import StepCompose from '../components/steps/StepCompose.vue'
+import { StoryService } from '../../bindings/huaben-factory/internal/services'
+import { STAGE_LABEL, STAGE_ORDER, stageTone, storyStatus } from '../lib/format'
+import { nav, goProjects, goStories, project, attempt } from '../lib/store'
+import { story, openStory, detach, boundStory, lastError, composeProgress } from '../lib/workbench'
+
+// 步骤 0 是基本信息——它不是流水线阶段，没有状态，只是同一条导航上的第一站。
+const step = ref(0)
+const proj = computed(() => project(nav.projectId))
+const stages = computed(() => story.value?.stages ?? {})
+
+watch(
+  () => [nav.projectId, nav.storyId],
+  async ([p, s]) => {
+    if (!p || !s) return
+    if (boundStory() === s) return
+    step.value = 0
+    await openStory(p, s)
+    // 落在第一个未完成的步骤上，省去每次进来都要自己点
+    const fi = story.value?.firstIncomplete
+    const i = STAGE_ORDER.indexOf(fi ?? '')
+    step.value = i >= 0 ? i + 1 : 1
+  },
+  { immediate: true },
+)
+onUnmounted(detach)
+
+const currentStage = computed(() => (step.value === 0 ? '' : STAGE_ORDER[step.value - 1]))
+const currentState = computed(() => stages.value[currentStage.value] ?? 'pending')
+
+/** 前置未满足的步骤不可点：与「就绪未做」必须在视觉上分得开。 */
+function reachable(i: number): boolean {
+  if (i === 0) return true
+  return i <= (story.value?.maxReadyStage ?? 0) + 1
+}
+
+const running = computed(() => story.value?.running ?? false)
+
+async function run(toEnd: boolean) {
+  const s = story.value
+  if (!s || running.value) return
+  const stages = toEnd ? [] : [currentStage.value || s.firstIncomplete]
+  await attempt(() => StoryService.Run(s.projectId, s.storyId, {
+    stages, panels: [], lines: [], force: false,
+  }))
+}
+
+async function cancel() {
+  const s = story.value
+  if (s) await attempt(() => StoryService.Cancel(s.projectId, s.storyId))
+}
+</script>
+
+<template>
+  <div v-if="story" class="wb">
+    <header class="top">
+      <nav class="crumbs">
+        <a @click="goProjects">项目</a><span class="sep">/</span>
+        <a @click="goStories(nav.projectId)">{{ proj?.name }}</a><span class="sep">/</span>
+        <b>{{ story.title }}</b>
+        <StatusBadge v-bind="storyStatus(story.status)" />
+      </nav>
+      <div class="top-ops">
+        <button v-if="running" class="danger" @click="cancel">中止运行</button>
+        <template v-else>
+          <button :disabled="step === 0" @click="run(false)">运行到本步</button>
+          <button class="primary" @click="run(true)">运行到成片</button>
+        </template>
+      </div>
+    </header>
+
+    <nav class="steps">
+      <button class="step" :class="{ active: step === 0 }" @click="step = 0">基本信息</button>
+      <button
+        v-for="(name, i) in STAGE_ORDER" :key="name"
+        class="step"
+        :class="{ active: step === i + 1, blocked: !reachable(i + 1) }"
+        :disabled="!reachable(i + 1)"
+        @click="step = i + 1"
+      >
+        <StatusDot :tone="stageTone(stages[name])" />
+        <span class="num mono">{{ ['①','②','③','④','⑤'][i] }}</span>
+        <span>{{ STAGE_LABEL[name] }}</span>
+      </button>
+      <p v-if="!reachable(step + 1) && step < 5" class="note gate">
+        {{ STAGE_ORDER[step] ? `需先完成${STAGE_LABEL[STAGE_ORDER[step - 1]] ?? '前置步骤'}` : '' }}
+      </p>
+    </nav>
+
+    <main class="body">
+      <StepInfo v-if="step === 0" />
+      <StepStoryboard v-else-if="step === 1" />
+      <StepImage v-else-if="step === 2" />
+      <StepAudio v-else-if="step === 3" />
+      <StepTiming v-else-if="step === 4" />
+      <StepCompose v-else-if="step === 5" />
+    </main>
+
+    <footer class="status">
+      <template v-if="step > 0">
+        <StatusDot :tone="stageTone(currentState)" />
+        <b>{{ STAGE_LABEL[currentStage] }}</b>
+        <span class="state">{{ ({
+          pending: '未开始', running: '进行中', done: '已完成',
+          failed: '失败', skipped: '已跳过',
+        } as Record<string,string>)[currentState] }}</span>
+        <span v-if="currentStage === 'compose' && running" class="note mono">
+          {{ Math.round(composeProgress * 100) }}%
+        </span>
+        <span v-if="lastError" class="err-text">{{ lastError }}</span>
+      </template>
+      <span v-else class="note">基本信息不是流水线阶段，改动保存后即生效</span>
+    </footer>
+  </div>
+</template>
+
+<style scoped>
+.wb { display: flex; flex-direction: column; height: 100%; }
+
+.top {
+  height: var(--topbar); flex: none;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 24px; border-bottom: 1px solid var(--line); background: var(--surface);
+}
+.crumbs { display: flex; align-items: center; gap: 9px; font-size: 14px; }
+.crumbs a { color: var(--fg-2); cursor: pointer; }
+.crumbs a:hover { color: var(--fg); }
+.sep { color: var(--fg-3); }
+.top-ops { display: flex; gap: 10px; }
+
+.steps {
+  height: 52px; flex: none; display: flex; align-items: center; gap: 4px;
+  padding: 0 24px; border-bottom: 1px solid var(--line); background: var(--surface);
+}
+.step {
+  display: flex; align-items: center; gap: 7px;
+  height: 100%; padding: 0 14px; background: transparent; border: none;
+  border-bottom: 2px solid transparent; border-radius: 0;
+  color: var(--fg-2); font-size: 13px;
+}
+.step:hover:not(:disabled) { color: var(--fg); background: transparent; }
+.step.active { color: var(--fg); border-bottom-color: var(--accent); }
+/* 前置未满足用 --fg-dis，与「就绪未做」的 --fg-2 明确区分 */
+.step.blocked { color: var(--fg-dis); }
+.step .num { font-size: 12px; }
+.gate { margin: 0 0 0 auto; }
+
+/* flex 列而非 height:100%：后者在带 padding 的滚动容器里会溢出 padding 的高度，
+   表现为内容卡片底边被切掉一截 */
+.body { flex: 1; min-height: 0; overflow-y: auto; padding: 22px 24px 28px;
+        display: flex; flex-direction: column; }
+
+.status {
+  height: var(--statusbar); flex: none;
+  display: flex; align-items: center; gap: 10px;
+  padding: 0 24px; border-top: 1px solid var(--line); background: var(--surface);
+  font-size: 13px;
+}
+.status .state { color: var(--fg-2); }
+.err-text { color: var(--err); margin-left: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>

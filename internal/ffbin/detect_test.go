@@ -16,8 +16,12 @@ func TestDetect_本机真实二进制(t *testing.T) {
 	if info.FfmpegPath == "" || info.FfprobePath == "" {
 		t.Fatalf("Found 为真但路径为空：%+v", info)
 	}
-	if !strings.Contains(strings.ToLower(info.Version), "ffmpeg") {
-		t.Errorf("版本串不像 ffmpeg：%q", info.Version)
+	// Version 是版本号本身（如 "8.1.1"），不是 -version 的整行输出——
+	// 侧栏只有一行的位置，整行会折成四行
+	if info.Version == "" {
+		t.Error("未取到版本号")
+	} else if strings.Contains(strings.ToLower(info.Version), "copyright") {
+		t.Errorf("版本串未截断，仍是整行输出：%q", info.Version)
 	}
 	if len(info.Encoders) == 0 {
 		t.Error("未解析出任何编码器")
@@ -80,6 +84,21 @@ func TestWellKnownDirs_覆盖GUI进程找不到的位置(t *testing.T) {
 		}
 		if !found {
 			t.Error("macOS 必须覆盖 /opt/homebrew/bin，否则 Finder 启动时找不到 brew 装的 ffmpeg")
+		}
+	}
+}
+
+func TestParseVersion_只取版本号(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"ffmpeg version 8.1.1 Copyright (c) 2000-2026 the FFmpeg developers\nbuilt with…", "8.1.1"},
+		{"ffmpeg version n7.1-Ubuntu Copyright (c) 2000-2024", "n7.1-Ubuntu"},
+		{"ffmpeg version 7.1.1_1 Copyright (c)", "7.1.1_1"},
+		// 认不出格式时宁可原样返回首行，也不返回空——空会让侧栏看起来像没装
+		{"something unexpected", "something unexpected"},
+	}
+	for _, c := range cases {
+		if got := parseVersion(c.in); got != c.want {
+			t.Errorf("parseVersion(%q) = %q，期望 %q", c.in, got, c.want)
 		}
 	}
 }

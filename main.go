@@ -72,7 +72,7 @@ func main() {
 
 	// 事件总线接到 Wails；此前产生的事件没有订阅者，丢弃即可
 	deps.Bus.SetEmitter(wailsEmitter{app: app})
-	systemSvc.Attach(app, version, buildTime)
+	services.AttachApp(systemSvc, app, version, buildTime)
 
 	mainWindow = app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:      "main",

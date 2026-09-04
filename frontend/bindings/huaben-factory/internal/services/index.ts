@@ -12,7 +12,7 @@ export {
     SystemService
 };
 
-export type {
+export {
     AppInfo,
     CreateProjectIn,
     CreateStoryIn,

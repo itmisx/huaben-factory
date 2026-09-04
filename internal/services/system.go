@@ -25,8 +25,11 @@ type SystemService struct {
 // application.New 求值 Services 时 app 尚不存在，故不能在构造期传入。
 func NewSystemServiceLazy(d *Deps) *SystemService { return &SystemService{deps: d} }
 
-// Attach 在 application.New 之后注入 app 与版本信息。
-func (s *SystemService) Attach(app *application.App, version, buildTime string) {
+// AttachApp 在 application.New 之后注入 app 与版本信息。
+//
+// 刻意做成包级函数而非方法：Wails 会为 Service 的**所有导出方法**生成前端绑定，
+// 而这个入口收的是 *application.App，前端既拿不到也不该调用它。
+func AttachApp(s *SystemService, app *application.App, version, buildTime string) {
 	s.app, s.version, s.buildTime = app, version, buildTime
 }
 
