@@ -153,6 +153,12 @@ func (d *DeepSeek) GenerateStoryboard(ctx context.Context, in Input) (*model.Sto
 	if d.APIKey == "" {
 		return nil, model.Errf(model.CodeDeepSeekKeyInvalid, "未配置 DeepSeek API Key")
 	}
+	// 画风与语言在这里归一化一次，之后一路用同一个值。
+	//
+	// 先前只有 Storyboard.Style 走了 orDefault，提示词却直接读原始的 in.Style：
+	// 未指定画风时，故事板记的是默认档，每一格的锚点却是黑白档——两者说的不是
+	// 同一件事，而界面只显示前者，对不上的地方要等出图才看得见。
+	in.Style = orDefault(in.Style, model.DefaultStyle)
 	user := buildUserPrompt(in)
 
 	// 总预算。加了传输层重试就必须同时封顶，否则最坏是 maxCalls × 单次超时，

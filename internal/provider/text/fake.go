@@ -130,6 +130,12 @@ func (f *Fake) GenerateStoryboard(ctx context.Context, in Input) (*model.Storybo
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	// 画风与语言在这里归一化一次，之后一路用同一个值。
+	//
+	// 先前只有 Storyboard.Style 走了 orDefault，提示词却直接读原始的 in.Style：
+	// 未指定画风时，故事板记的是默认档，每一格的锚点却是黑白档——两者说的不是
+	// 同一件事，而界面只显示前者，对不上的地方要等出图才看得见。
+	in.Style = orDefault(in.Style, model.DefaultStyle)
 	dur := in.DurationTargetS
 	if dur <= 0 {
 		dur = 60

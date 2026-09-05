@@ -2,11 +2,17 @@
 import { ref, watch } from 'vue'
 import { StoryService } from '../../../bindings/huaben-factory/internal/services'
 import type { UpdateStoryIn } from '../../../bindings/huaben-factory/internal/services/models'
-import { attempt, toast, refreshProject } from '../../lib/store'
+import { attempt, toast, refreshProject, storyDefaults } from '../../lib/store'
 import { story, reload } from '../../lib/workbench'
 
+// 兜底值取设置页「基础」组，不在这里另写一份：DefaultStyle 的注释已经说过
+// 「四处各写一份必然漂移」，而这里正是漏网的那一处——改了后端默认档，
+// 表单仍会预填旧值。
 const form = ref<UpdateStoryIn>({
-  title: '', topic: '', script: '', durationS: 60, aspectRatio: '16:9', style: 'whiteboard_color',
+  title: '', topic: '', script: '',
+  durationS: storyDefaults.value.durationS,
+  aspectRatio: storyDefaults.value.aspectRatio,
+  style: storyDefaults.value.style,
 })
 const busy = ref(false)
 const invalidated = ref<string[]>([])
@@ -15,9 +21,9 @@ watch(story, (s) => {
   if (!s) return
   form.value = {
     title: s.title, topic: s.topic, script: s.script,
-    durationS: s.storyboard?.duration_target_s ?? 60,
-    aspectRatio: s.storyboard?.aspect_ratio ?? '16:9',
-    style: s.storyboard?.style ?? 'whiteboard_color',
+    durationS: s.storyboard?.duration_target_s ?? storyDefaults.value.durationS,
+    aspectRatio: s.storyboard?.aspect_ratio ?? storyDefaults.value.aspectRatio,
+    style: s.storyboard?.style ?? storyDefaults.value.style,
   }
 }, { immediate: true })
 
@@ -74,9 +80,9 @@ async function save() {
         <label class="field">
           <span>画风</span>
           <select v-model="form.style" :disabled="story.running">
+            <option value="full_color">全彩插画</option>
             <option value="whiteboard_color">白板淡彩</option>
             <option value="whiteboard_bw">白板黑白</option>
-            <option value="full_color">全彩插画</option>
           </select>
         </label>
       </div>

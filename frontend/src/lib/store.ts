@@ -34,7 +34,7 @@ export const isWindows = computed(() => platform.value === 'windows')
 // 新建故事的预置参数，来自设置页「基础」组。
 // 表单不再写死初值——写死的话，用户在设置里改了画幅，新建对话框还是显示旧的。
 export const storyDefaults = ref<StoryDefaults>({
-  aspectRatio: '16:9', style: 'whiteboard_color', durationS: 60,
+  aspectRatio: '16:9', style: 'full_color', durationS: 60,
 })
 
 /** 设置页保存后调用，让新建对话框立刻用上新默认值。 */

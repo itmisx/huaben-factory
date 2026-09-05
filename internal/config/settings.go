@@ -93,10 +93,10 @@ func Fields() []Field {
 			OptionLabels: []string{"16:9 横屏", "9:16 竖屏"},
 			Help:         "新建故事时预选的画幅。改动只影响此后新建的故事，不动已有的"},
 		{Key: KeyDefaultStyle, Group: "基础", Label: "默认画风", Type: "select",
-			Options:      []string{model.StyleColor, model.StyleMono, model.StyleFull},
-			OptionLabels: []string{"白板淡彩", "白板黑白", "全彩插画"},
-			Help: "白板两档是纯白底的手绘线稿，淡彩额外给关键物体平涂少量颜色；" +
-				"全彩是整幅铺满颜色的插画——发手机端短视频时，白底会让平台叠上去的点赞、评论图标看不清"},
+			Options:      []string{model.StyleFull, model.StyleColor, model.StyleMono},
+			OptionLabels: []string{"全彩插画", "白板淡彩", "白板黑白"},
+			Help: "默认全彩：整幅铺满颜色的插画。白板两档是纯白底的手绘线稿，" +
+				"淡彩额外给关键物体平涂少量颜色——但发手机端短视频时，白底会让平台叠上去的点赞、评论图标看不清"},
 		{Key: KeyDefaultDurationS, Group: "基础", Label: "默认目标时长（秒）", Type: "int",
 			Min: model.MinDurationS, Max: model.MaxDurationS,
 			Help: "格数 = 时长 ÷ 6，全部格子在一次调用里产出，所以上限不高"},

@@ -73,7 +73,7 @@ const (
 
 	// DefaultStyle 是新故事的默认画风。默认值曾散在编剧、服务层与两个表单里，
 	// 四处各写一份必然漂移——集中在这里，改一处即全链路生效。
-	DefaultStyle = StyleColor
+	DefaultStyle = StyleFull
 
 	// 提示词语言。字段名保留 _en 后缀是历史包袱（持久化格式沿用旧项目，
 	// 见决策 D5），其内容按此项决定语言，不再必然是英文。

@@ -87,10 +87,14 @@ func TestNegative_随语言切换(t *testing.T) {
 	}
 }
 
-// 默认画风为淡彩，且各处走同一个常量。
-func TestDefaultStyle_为淡彩(t *testing.T) {
-	if model.DefaultStyle != model.StyleColor {
-		t.Errorf("默认画风 = %q，期望淡彩", model.DefaultStyle)
+// 默认画风为全彩，且各处走同一个常量。
+//
+// 改成全彩是因为白板的纯白底在手机端短视频平台上，会让叠在画面右侧那排
+// 白色的点赞、评论图标糊成一片。默认档直接决定「不特意设置时产出什么」，
+// 所以它归属于这个可用性问题，而不是审美偏好。
+func TestDefaultStyle_为全彩(t *testing.T) {
+	if model.DefaultStyle != model.StyleFull {
+		t.Errorf("默认画风 = %q，期望全彩", model.DefaultStyle)
 	}
 	sb, err := (&Fake{}).GenerateStoryboard(t.Context(),
 		Input{Topic: "光合作用", Lang: model.PromptLangEN})
@@ -100,8 +104,10 @@ func TestDefaultStyle_为淡彩(t *testing.T) {
 	if sb.Style != model.DefaultStyle {
 		t.Errorf("未指定风格时应取默认值，实得 %q", sb.Style)
 	}
-	if !strings.Contains(sb.Panels[0].VisualPromptEN, "color") {
-		t.Error("默认档的提示词应含上色要求")
+	// 不只查有没有 color——白板淡彩档同样含 color。查全彩档独有的那一条，
+	// 否则默认值悄悄退回淡彩时这条测试照样绿。
+	if !strings.Contains(sb.Panels[0].VisualPromptEN, "no white background") {
+		t.Errorf("默认档的提示词应带上全彩档的铺满背景要求：%s", sb.Panels[0].VisualPromptEN)
 	}
 }
 
@@ -134,5 +140,52 @@ func TestStyleAnchor_全彩档必须明确要求铺满背景(t *testing.T) {
 			t.Errorf("风格 %s 与 %s 的锚点相同", style, prev)
 		}
 		seen[anchor] = style
+	}
+}
+
+// 故事板记录的画风，必须与每一格提示词里的锚点是同一档。
+//
+// 先前只有 Storyboard.Style 走了 orDefault 兜默认值，提示词却直接读原始的
+// in.Style：不指定画风时，故事板写着默认档、每一格的锚点却是黑白档。界面只显示
+// 前者，对不上的地方要等出图才看得见，而那时用户会以为是模型没听话。
+//
+// 上一版测试查的是 Contains(prompt, "color")——黑白锚点里的 "no color" 正好含
+// 这个子串，于是它一路空转通过。断言要挑各档独有的词。
+func TestGenerateStoryboard_记录的画风与锚点一致(t *testing.T) {
+	marker := map[string]string{
+		model.StyleFull:  "no white background",
+		model.StyleColor: "pastel color fills",
+		model.StyleMono:  "no color",
+	}
+
+	// "" 代表调用方没指定，应当落到 DefaultStyle
+	for _, in := range []string{"", model.StyleFull, model.StyleColor, model.StyleMono} {
+		sb, err := (&Fake{}).GenerateStoryboard(t.Context(),
+			Input{Topic: "光合作用", Lang: model.PromptLangEN, Style: in})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := in
+		if want == "" {
+			want = model.DefaultStyle
+		}
+		if sb.Style != want {
+			t.Errorf("入参 %q：故事板记录 %q，期望 %q", in, sb.Style, want)
+			continue
+		}
+		kw := marker[sb.Style]
+		if !strings.Contains(sb.Panels[0].VisualPromptEN, kw) {
+			t.Errorf("入参 %q：故事板记录 %q，但提示词里没有该档的 %q\n%s",
+				in, sb.Style, kw, sb.Panels[0].VisualPromptEN)
+		}
+		// 反向也要查：不能混进别档的独有词
+		for style, other := range marker {
+			if style == sb.Style || other == "no color" {
+				continue // no color 是 "color" 的子串关系，单独判过了
+			}
+			if strings.Contains(sb.Panels[0].VisualPromptEN, other) {
+				t.Errorf("入参 %q：%q 档的提示词里混进了 %q 档的 %q", in, sb.Style, style, other)
+			}
+		}
 	}
 }

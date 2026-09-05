@@ -81,9 +81,9 @@ async function submit() {
       <label class="field">
         <span>画风</span>
         <select v-model="form.style">
+          <option value="full_color">全彩插画</option>
           <option value="whiteboard_color">白板淡彩</option>
           <option value="whiteboard_bw">白板黑白</option>
-          <option value="full_color">全彩插画</option>
         </select>
       </label>
     </div>
