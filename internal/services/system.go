@@ -75,13 +75,9 @@ func (s *SystemService) RevealInFolder(path string) error {
 	if _, err := os.Stat(path); err != nil {
 		return model.Errf(model.CodeNotFound, "路径不存在：%s", path)
 	}
-	cmd := proc.RevealCmd(path)
-	if err := cmd.Start(); err != nil {
+	if err := proc.Reveal(path); err != nil {
 		return model.Wrap(err, model.CodeInternal, "无法打开文件管理器")
 	}
-	// 回收进程表项。退出码没有参考价值——explorer 成功时也返回 1——
-	// 但不 Wait 会一直留着僵尸项。
-	go func() { _ = cmd.Wait() }()
 	return nil
 }
 

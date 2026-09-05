@@ -30,16 +30,14 @@ func CommandContext(ctx context.Context, name string, arg ...string) *exec.Cmd {
 	return cmd
 }
 
-// RevealCmd 构造「在文件管理器中定位到该路径」的命令。
+// Reveal 在系统文件管理器中定位到该路径。
 //
-// 单独一个入口，而不是让调用方拼参数，原因有两条，且都只在 Windows 上成立：
-//
-//   - 不能加隐藏窗口标志。HideWindow 走的是 STARTF_USESHOWWINDOW + SW_HIDE，
-//     这个值会传给子进程的第一个窗口。对 ffmpeg 这类无窗口的控制台程序无所谓，
-//     但资源管理器是 GUI 程序——它的窗口会被直接隐藏，表现为「点了没反应」。
-//   - explorer 不按标准 argv 解析命令行，路径含空格或中文时，Go 默认的整体加引号
-//     形式会被它解析错，于是打开「文档」或什么都不做。只能自己拼原始命令行。
-func RevealCmd(path string) *Cmd { return revealCmd(path) }
+// 做成一个操作而不是「返回一条命令」，是因为 Windows 上根本不该起进程：
+// 那条路会同时踩三个坑——分配控制台窗口、explorer 按自己的规则把命令行解析错
+// （路径含空格或中文时）、STARTUPINFO 的 SW_HIDE 把资源管理器窗口一并藏掉。
+// Windows 侧改为直接调 shell API（Chromium/Electron 的做法），不产生子进程；
+// macOS 与 Linux 仍是 open -R / xdg-open。
+func Reveal(path string) error { return reveal(path) }
 
 // LookPath 原样转发。放在这里只是为了让 internal/ 能彻底不 import os/exec。
 func LookPath(file string) (string, error) { return exec.LookPath(file) }
