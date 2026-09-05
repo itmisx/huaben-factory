@@ -1,8 +1,11 @@
 package store
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 )
 
@@ -69,4 +72,121 @@ func TestReadJSON_区分不存在与损坏(t *testing.T) {
 	if err == nil || IsNotExist(err) {
 		t.Errorf("损坏的文件应返回解析错误而非 NotExist，实际 %v", err)
 	}
+}
+
+// ── rename 重试 ──────────────────────────────────────────────
+//
+// 真实故障（Windows 上杀软/索引器短暂持有句柄导致 MoveFileEx 失败）在 macOS 上
+// 无法复现，因此靠 osRename / renameTransient 两个注入点来验证重试逻辑本身。
+
+// stubRename 替换真实 rename，前 failN 次返回 err，之后正常。
+func stubRename(t *testing.T, failN int, err error) *int {
+	t.Helper()
+	calls := 0
+	real := osRename
+	osRename = func(from, to string) error {
+		calls++
+		if calls <= failN {
+			return err
+		}
+		return real(from, to)
+	}
+	t.Cleanup(func() { osRename = real })
+	return &calls
+}
+
+// 把所有错误都当成可重试的占用错误
+func stubAllTransient(t *testing.T) {
+	t.Helper()
+	old := renameTransient
+	renameTransient = func(error) bool { return true }
+	t.Cleanup(func() { renameTransient = old })
+}
+
+func TestWriteAtomic_占用错误退避后成功(t *testing.T) {
+	stubAllTransient(t)
+	calls := stubRename(t, 2, errors.New("sharing violation"))
+
+	path := filepath.Join(t.TempDir(), "story.json")
+	if err := WriteJSON(path, map[string]string{"title": "熊猫"}); err != nil {
+		t.Fatalf("重试后仍失败：%v", err)
+	}
+	if *calls != 3 {
+		t.Errorf("rename 调用 %d 次，期望 3（失败 2 次后成功）", *calls)
+	}
+	var got map[string]string
+	if err := ReadJSON(path, &got); err != nil || got["title"] != "熊猫" {
+		t.Errorf("内容不对：%v %v", got, err)
+	}
+}
+
+func TestWriteAtomic_重试耗尽要透出原始错误(t *testing.T) {
+	stubAllTransient(t)
+	sentinel := errors.New("Access is denied.")
+	calls := stubRename(t, 1<<30, sentinel)
+
+	dir := t.TempDir()
+	err := WriteJSON(filepath.Join(dir, "story.json"), map[string]string{"a": "b"})
+	// errno 必须原样透出，否则排查时看不出是哪一种占用
+	if !errors.Is(err, sentinel) {
+		t.Errorf("错误被吞掉或改写了：%v", err)
+	}
+	if want := len(renameBackoff) + 1; *calls != want {
+		t.Errorf("rename 调用 %d 次，期望 %d（首次 + %d 次退避）", *calls, want, len(renameBackoff))
+	}
+	// 失败后不该留下临时文件
+	ents, _ := os.ReadDir(dir)
+	for _, e := range ents {
+		if strings.HasPrefix(e.Name(), ".tmp-") {
+			t.Errorf("残留临时文件：%s", e.Name())
+		}
+	}
+}
+
+// 这条是最重要的回归守卫：防止日后有人把分类器简化成无差别重试，
+// 那会让真正的权限错误干等 630ms 才报错。
+func TestWriteAtomic_非占用错误不重试(t *testing.T) {
+	old := renameTransient
+	renameTransient = func(error) bool { return false }
+	t.Cleanup(func() { renameTransient = old })
+	calls := stubRename(t, 1<<30, errors.New("no space left on device"))
+
+	_ = WriteJSON(filepath.Join(t.TempDir(), "story.json"), map[string]string{"a": "b"})
+	if *calls != 1 {
+		t.Errorf("rename 调用 %d 次，非占用错误必须只调 1 次", *calls)
+	}
+}
+
+func TestWriteAtomic_并发写同一文件(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "story.json")
+	if err := WriteJSON(path, map[string]int{"n": 0}); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for g := 0; g < 8; g++ {
+		wg.Add(1)
+		go func(g int) {
+			defer wg.Done()
+			for i := 0; i < 50; i++ {
+				if err := WriteJSON(path, map[string]int{"n": g*100 + i}); err != nil {
+					t.Errorf("并发写失败：%v", err)
+					return
+				}
+			}
+		}(g)
+	}
+	// 读侧：任何时刻要么读到完整 JSON，要么文件不存在，绝不能是半截
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; i < 300; i++ {
+			var got map[string]int
+			if err := ReadJSON(path, &got); err != nil && !IsNotExist(err) {
+				t.Errorf("读到了半截内容：%v", err)
+				return
+			}
+		}
+	}()
+	wg.Wait()
+	<-done
 }

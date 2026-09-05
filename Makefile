@@ -88,6 +88,10 @@ test-live: ## 跑实测用例，需要 HBF_TEST_* 环境变量，会产生真实
 fmt: ## 格式化并静态检查
 	gofmt -w cmd internal *.go
 	go vet ./...
+	# Windows 专属文件（internal/proc、store/atomic_windows.go、store/hide_windows.go）
+	# 在 mac 上默认完全不被编译，写错一个 syscall 常量要等用户装上才发现。
+	# go vet 会对 Windows 标签的文件做类型检查，把这类错误提前到本机。
+	GOOS=windows GOARCH=amd64 go vet ./...
 	cd frontend && npx vue-tsc --noEmit
 
 check: fmt test ## 提交前的完整检查
