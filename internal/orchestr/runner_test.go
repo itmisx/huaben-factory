@@ -615,3 +615,132 @@ func TestRunImage_重绘不复用上次的种子(t *testing.T) {
 		t.Errorf("重绘不该带上存档的 seed，实际传了 %d", got[0])
 	}
 }
+
+// noteSpy 记下发出的系统通知。
+type noteSpy struct {
+	mu    sync.Mutex
+	notes []string
+}
+
+func (n *noteSpy) Notify(id, title, body string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.notes = append(n.notes, title+"|"+body)
+}
+
+func (n *noteSpy) all() []string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return append([]string(nil), n.notes...)
+}
+
+// withNotes 建一个挂了通知探针的编排器。
+func withNotes(t *testing.T) (*store.Store, *Runner, *noteSpy) {
+	t.Helper()
+	st, runner, _ := setup(t)
+	spy := &noteSpy{}
+	runner.bus.SetNotifier(spy)
+	return st, runner, spy
+}
+
+// seedStory 建一个可跑的空故事。
+func seedStory(t *testing.T, st *store.Store, title string) {
+	t.Helper()
+	if _, err := st.CreateProject("p1", "科普", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	story, err := st.CreateStory("p1", "s1", title, "命题", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	story.Storyboard = &model.Storyboard{Version: 1, DurationTargetS: 18}
+	if err := st.SaveStory(story); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRun_跑到成片后发系统通知(t *testing.T) {
+	st, runner, spy := withNotes(t)
+	seedStory(t, st, "光合作用是怎么回事")
+
+	runner.Run("p1", "s1", RunRequest{})
+	waitIdle(t, runner, "s1")
+
+	got := spy.all()
+	if len(got) != 1 {
+		t.Fatalf("跑完整条链路应发且只发一条通知，实际 %d 条：%v", len(got), got)
+	}
+	// 通知会出现在用户没看着应用的时候，必须自带足够的上下文——
+	// 只说「完成了」而不说是哪个故事，等于没说
+	if !strings.Contains(got[0], "光合作用是怎么回事") {
+		t.Errorf("通知里应带上故事标题，实际：%s", got[0])
+	}
+}
+
+// 单格重绘也走 Run，但那是几秒钟的事、用户就在界面前看着。
+// 给它弹系统通知是纯噪音——通知一旦变成噪音，用户就会连同真正重要的那条一起关掉。
+func TestRun_单格重绘不发系统通知(t *testing.T) {
+	st, runner, spy := withNotes(t)
+	seedStory(t, st, "光合作用是怎么回事")
+
+	runner.Run("p1", "s1", RunRequest{})
+	waitIdle(t, runner, "s1")
+
+	after, _ := st.LoadStory("p1", "s1")
+	if after.Storyboard == nil || len(after.Storyboard.Panels) == 0 {
+		t.Fatal("首轮没有产出分镜")
+	}
+	before := len(spy.all())
+
+	if err := runner.Run("p1", "s1", RunRequest{
+		Stages: []string{model.StageImage},
+		Panels: []string{after.Storyboard.Panels[0].PanelID},
+		Force:  true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, runner, "s1")
+
+	if got := spy.all(); len(got) != before {
+		t.Errorf("单格重绘不该发通知，却多出 %v", got[before:])
+	}
+}
+
+// 取消是用户刚刚做出的动作，不需要再被系统通知告知一遍。
+func TestRun_取消不发系统通知(t *testing.T) {
+	st, runner, spy := withNotes(t)
+	seedStory(t, st, "光合作用是怎么回事")
+	story, _ := st.LoadStory("p1", "s1")
+	story.Storyboard.DurationTargetS = 120 // 拉长，好在跑完前取消
+	st.SaveStory(story)
+
+	runner.Run("p1", "s1", RunRequest{})
+	time.Sleep(20 * time.Millisecond)
+	_ = runner.Cancel("s1")
+	waitIdle(t, runner, "s1")
+
+	if got := spy.all(); len(got) != 0 {
+		t.Errorf("取消不该发通知，实际：%v", got)
+	}
+}
+
+func TestWantsCompose(t *testing.T) {
+	cases := []struct {
+		name string
+		req  RunRequest
+		want bool
+	}{
+		{"默认跑到成片", RunRequest{}, true},
+		{"显式 all", RunRequest{Stages: []string{"all"}}, true},
+		{"只跑合成", RunRequest{Stages: []string{model.StageCompose}}, true},
+		{"从配音跑到成片", RunRequest{Stages: []string{model.StageAudio, model.StageCompose}}, true},
+		{"单格重绘", RunRequest{Stages: []string{model.StageImage}}, false},
+		{"单句重录", RunRequest{Stages: []string{model.StageAudio}}, false},
+		{"只重出分镜", RunRequest{Stages: []string{model.StageStoryboard}}, false},
+	}
+	for _, c := range cases {
+		if got := wantsCompose(c.req); got != c.want {
+			t.Errorf("%s：wantsCompose = %v，期望 %v", c.name, got, c.want)
+		}
+	}
+}

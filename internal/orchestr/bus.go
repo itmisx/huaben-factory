@@ -98,10 +98,19 @@ type StoryStatusEvent struct {
 	Total     int               `json:"total,omitempty"`
 }
 
-// Bus 把事件分发到两个主题：故事级细粒度事件，以及全局状态广播。
+// Notifier 是系统通知出口。与 Emitter 同理抽成接口：编排层不 import Wails。
+//
+// 与 Emitter 的区别在收件人——Emitter 发给界面，Notifier 发给操作系统，
+// 用户可能根本没在看这个应用。
+type Notifier interface {
+	Notify(id, title, body string)
+}
+
+// Bus 是事件出口：故事级细粒度事件、全局状态广播，以及系统通知。
 type Bus struct {
 	mu sync.RWMutex
 	em Emitter
+	nt Notifier
 }
 
 func NewBus() *Bus { return &Bus{} }
@@ -163,6 +172,23 @@ func (b *Bus) Status(projectID, storyID string, status model.StoryStatus, stage 
 func (b *Bus) Emit(topic string, data any) { b.emit(topic, data) }
 
 func (b *Bus) Toast(msg string) { b.emit(TopicToast, map[string]string{"message": msg}) }
+
+// SetNotifier 在 Wails 应用就绪后注入系统通知出口。未注入时 Notify 是空操作。
+func (b *Bus) SetNotifier(nt Notifier) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.nt = nt
+}
+
+// Notify 发一条系统通知。没有出口就丢弃——与 emit 同样的取舍。
+func (b *Bus) Notify(id, title, body string) {
+	b.mu.RLock()
+	nt := b.nt
+	b.mu.RUnlock()
+	if nt != nil {
+		nt.Notify(id, title, body)
+	}
+}
 
 // LineKey 构造台词的稳定标识，格式与单步重跑的入参一致。
 func LineKey(panelID string, idx int) string { return fmt.Sprintf("%s/%d", panelID, idx) }

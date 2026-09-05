@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sync"
 	"sync/atomic"
 
@@ -151,11 +152,51 @@ func (r *Runner) Run(projectID, storyID string, req RunRequest) error {
 			r.mu.Unlock()
 			cancel()
 		}()
-		if err := r.run(ctx, projectID, storyID, req); err != nil && ctx.Err() == nil {
+		err := r.run(ctx, projectID, storyID, req)
+		if ctx.Err() != nil {
+			// 用户主动取消，不报错也不通知——他刚点的按钮，不需要被告知
+			return
+		}
+		if err != nil {
 			r.bus.Error(storyID, err)
+		}
+		if wantsCompose(req) {
+			r.notifyFinished(projectID, storyID, err)
 		}
 	}()
 	return nil
+}
+
+// wantsCompose 判断这轮是不是「跑到成片」，只有它才配得上一条系统通知。
+//
+// 单格重绘、单句重录也走 Run，但那是几秒钟的事，用户就在界面前看着，
+// 给它们弹系统通知是纯噪音。判据取自 req 而非 targets()——后者要先读盘拿到
+// 故事，而这里只需要知道意图。
+func wantsCompose(req RunRequest) bool {
+	if len(req.Stages) == 0 || req.Stages[0] == "all" {
+		return true
+	}
+	return slices.Contains(req.Stages, model.StageCompose)
+}
+
+// notifyFinished 在整轮结束时发一条系统通知。
+//
+// 通知 ID 按故事固定：同一个故事重跑时替换掉上一条，而不是在通知中心里堆一摞。
+func (r *Runner) notifyFinished(projectID, storyID string, runErr error) {
+	name := storyID
+	if st, err := r.store.LoadStory(projectID, storyID); err == nil && st.Title != "" {
+		name = st.Title
+	}
+	id := "story-finished-" + storyID
+	if runErr != nil {
+		msg := runErr.Error()
+		if ae, ok := runErr.(*model.AppError); ok {
+			msg = ae.Message
+		}
+		r.bus.Notify(id, "成片失败", fmt.Sprintf("《%s》%s", name, msg))
+		return
+	}
+	r.bus.Notify(id, "成片完成", fmt.Sprintf("《%s》已生成成片", name))
 }
 
 // Cancel 取消在跑的 run。context 会传播到所有在途 HTTP 请求与子进程。
