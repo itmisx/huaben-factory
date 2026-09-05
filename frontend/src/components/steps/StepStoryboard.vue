@@ -68,6 +68,11 @@ function appearsIn(id: string): string[] {
     .map((p) => p.panel_id)
 }
 
+/** 本格台词总字数。目标时长按每秒 4–5 字反推，字数是审稿时最直接的标尺。 */
+function charCount(p: { lines?: { text: string }[] | null }): number {
+  return (p.lines ?? []).reduce((n, l) => n + [...l.text].length, 0)
+}
+
 function charLines(id: string): number {
   return panels.value.reduce(
     (n, p) => n + (p.lines ?? []).filter((l) => l.speaker === id).length, 0)
@@ -125,6 +130,16 @@ function charLines(id: string): number {
       <!-- 右：随选中项变化的详情 -->
       <div v-if="tab === 'panels' && currentPanel" class="detail sub-card">
         <h3 class="mono">{{ currentPanel.panel_id }} · {{ currentPanel.scene }}</h3>
+        <!-- 审剧本时关心的是这一格「几句、多少字、够不够时长」。
+             随机种子与画幅曾摆在这里：前者只在出图后才有值，且出图页的卡片与
+             重绘弹层里都已呈现；后者是故事级的常量，逐格重复一遍没有意义。 -->
+        <p class="meta-line note">
+          <span class="mono">{{ currentPanel.lines?.length ?? 0 }}</span> 句 ·
+          约 <span class="mono">{{ charCount(currentPanel) }}</span> 字
+          <template v-if="currentPanel.show_duration_s != null">
+            · <span class="mono">{{ seconds(currentPanel.show_duration_s) }}</span>
+          </template>
+        </p>
 
         <div v-if="castOf(currentPanel).length" class="cast">
           <span class="note">出场角色</span>
@@ -144,21 +159,6 @@ function charLines(id: string): number {
           <span>绘图提示词</span>
           <textarea class="mono" :value="currentPanel.visual_prompt_en" rows="4" readonly />
         </label>
-
-        <div class="triple mt">
-          <label class="field">
-            <span>随机种子</span>
-            <input class="mono" :value="currentPanel.seed ?? '—'" readonly />
-          </label>
-          <label class="field">
-            <span>画幅</span>
-            <input class="mono" :value="story?.storyboard?.aspect_ratio" readonly />
-          </label>
-          <label class="field">
-            <span>预计时长</span>
-            <input class="mono" :value="seconds(currentPanel.show_duration_s)" readonly />
-          </label>
-        </div>
 
         <div class="field mt">
           <span>台词</span>
@@ -275,7 +275,7 @@ function charLines(id: string): number {
 .char-meta { display: flex; flex-direction: column; gap: 5px; align-items: flex-start; }
 .char-meta p { margin: 0; }
 
-.triple { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+.meta-line { margin: 6px 0 0; }
 .mt { margin-top: 14px; }
 .field > span { display: block; font-size: 12px; color: var(--fg-2); margin-bottom: 6px; }
 
