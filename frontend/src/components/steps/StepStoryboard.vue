@@ -6,8 +6,10 @@ import { seconds } from '../../lib/format'
 // 角色与分镜同为剧本分镜这一步的产出，本就该在同一页。
 // 但把角色表横在分镜上方会把这一屏挤满，所以改为左栏切页签：
 // 「分镜 / 角色」共用同一套「清单 + 详情」骨架，右栏跟着选中项走。
-type Tab = 'panels' | 'chars'
-const tab = ref<Tab>('panels')
+// 角色在前：先认识角色，再看分镜——分镜的提示词里复用着角色的形象锚点，
+// 反过来读会先撞上一串不知所指的英文描述。
+type Tab = 'chars' | 'panels'
+const tab = ref<Tab>('chars')
 
 const panels = computed(() => story.value?.storyboard?.panels ?? [])
 const characters = computed(() => story.value?.storyboard?.characters ?? [])
@@ -19,7 +21,7 @@ const currentChar = computed(() => characters.value[charSel.value])
 
 // 换故事时把选中项归零，否则会停在上一条故事的下标上
 watch(() => story.value?.storyId, () => {
-  tab.value = 'panels'
+  tab.value = 'chars'
   panelSel.value = 0
   charSel.value = 0
 })
@@ -83,11 +85,11 @@ function charLines(id: string): number {
       <!-- 左：可切换的清单 -->
       <div class="list-col">
         <div class="tabs">
-          <button class="tab" :class="{ on: tab === 'panels' }" @click="tab = 'panels'">
-            分镜<span class="n mono">{{ panels.length }}</span>
-          </button>
           <button class="tab" :class="{ on: tab === 'chars' }" @click="tab = 'chars'">
             角色<span class="n mono">{{ characters.length }}</span>
+          </button>
+          <button class="tab" :class="{ on: tab === 'panels' }" @click="tab = 'panels'">
+            分镜<span class="n mono">{{ panels.length }}</span>
           </button>
         </div>
         <p class="note meta">

@@ -15,10 +15,10 @@ const E=132;
 // 左：分镜清单
 R(b,264,E,300,616,{fill:T.card,stroke:T.line,r:12,name:'分镜清单'});
 // 左栏页签：分镜 / 角色。选中档加下划线，与工作台步骤条同一套记号
-X(b,284,E+16,'分镜',{size:13,w:500});
-X(b,318,E+18,'12',{size:11,c:T.fg3,mono:true});
-X(b,346,E+16,'角色',{size:13,c:T.fg2});
-X(b,380,E+18,'3',{size:11,c:T.fg3,mono:true});
+X(b,284,E+16,'角色',{size:13,w:500});
+X(b,318,E+18,'3',{size:11,c:T.fg3,mono:true});
+X(b,342,E+16,'分镜',{size:13,c:T.fg2});
+X(b,376,E+18,'12',{size:11,c:T.fg3,mono:true});
 R(b,284,E+38,32,2,{fill:T.accent,r:1,name:'页签选中'});
 R(b,284,E+39,260,1,{fill:T.line});
 X(b,284,E+52,'共 12 格 · 21 句 · 目标 60 秒',{size:11,c:T.fg3});
