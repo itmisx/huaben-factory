@@ -84,14 +84,34 @@ function onTrackDown(e: MouseEvent) {
   window.addEventListener('mouseup', up)
 }
 
-function onVolume(e: Event) {
+const volDragging = ref(false)
+
+/** 垂直音量条：自下而上，按点击位置换算音量。 */
+function volFrom(e: MouseEvent, track: HTMLElement) {
   const v = el.value
   if (!v) return
-  volume.value = Number((e.target as HTMLInputElement).value)
-  v.volume = volume.value
+  const r = track.getBoundingClientRect()
+  // 从底部往上算：视觉上满格在上
+  const ratio = Math.min(1, Math.max(0, (r.bottom - e.clientY) / r.height))
+  volume.value = ratio
+  v.volume = ratio
   // 拖到 0 视作静音，拖离 0 自动解除——否则用户要点两处才能出声
-  v.muted = volume.value === 0
+  v.muted = ratio === 0
   muted.value = v.muted
+}
+
+function onVolDown(e: MouseEvent) {
+  const track = e.currentTarget as HTMLElement
+  volDragging.value = true
+  volFrom(e, track)
+  const move = (ev: MouseEvent) => volFrom(ev, track)
+  const up = () => {
+    volDragging.value = false
+    window.removeEventListener('mousemove', move)
+    window.removeEventListener('mouseup', up)
+  }
+  window.addEventListener('mousemove', move)
+  window.addEventListener('mouseup', up)
 }
 
 function toggleMute() {
@@ -183,20 +203,27 @@ onUnmounted(() => {
 
       <span class="time mono dim">{{ clock(dur) }}</span>
 
-      <button class="icon" :title="muted ? '取消静音' : '静音'" @click="toggleMute">
-        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-          <path d="M3 6h2.5L9 3v10L5.5 10H3z" fill="currentColor" />
-          <template v-if="!muted">
-            <path d="M11 5.6a3.4 3.4 0 0 1 0 4.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
-            <path d="M12.8 3.8a6 6 0 0 1 0 8.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
-          </template>
-          <path v-else d="M11.2 6l3.2 4M14.4 6l-3.2 4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" fill="none" />
-        </svg>
-      </button>
-      <input
-        class="vol" type="range" min="0" max="1" step="0.02"
-        :value="muted ? 0 : volume" @input="onVolume"
-      />
+      <!-- 音量：默认只露一个图标，悬停时在其正上方竖着弹出音量条。
+           拖动期间强制保持展开，否则指针一旦滑出包裹区，弹层收起、拖动也就断了。 -->
+      <div class="vol-wrap" :class="{ open: volDragging }">
+        <button class="icon" :title="muted ? '取消静音' : '静音'" @click="toggleMute">
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+            <path d="M3 6h2.5L9 3v10L5.5 10H3z" fill="currentColor" />
+            <template v-if="!muted">
+              <path d="M11 5.6a3.4 3.4 0 0 1 0 4.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+              <path d="M12.8 3.8a6 6 0 0 1 0 8.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+            </template>
+            <path v-else d="M11.2 6l3.2 4M14.4 6l-3.2 4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" fill="none" />
+          </svg>
+        </button>
+
+        <div class="vol-pop">
+          <div class="vol-track" @mousedown.stop="onVolDown">
+            <div class="vol-fill" :style="{ height: `${(muted ? 0 : volume) * 100}%` }" />
+            <i class="vol-knob" :style="{ bottom: `${(muted ? 0 : volume) * 100}%` }" />
+          </div>
+        </div>
+      </div>
 
       <button class="icon" :title="zoomed ? '还原（Esc）' : '放大'" @click="toggleZoom">
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
@@ -255,12 +282,35 @@ video { width: 100%; display: block; max-height: 52vh; cursor: pointer; }
 }
 .track:hover .knob { opacity: 1; }
 
-/* 音量条：range 的原生外观同样两平台不一致，一并自绘 */
-.vol { width: 68px; flex: none; height: 14px; appearance: none; background: transparent; }
-.vol::-webkit-slider-runnable-track { height: 3px; background: var(--line-hi); border-radius: 2px; }
-.vol::-webkit-slider-thumb {
-  appearance: none; width: 9px; height: 9px; border-radius: 50%;
-  background: var(--fg-2); margin-top: -3px;
+/* 音量：range 的原生外观两平台不一致，竖排更是各家实现不一
+   （WebKit 的 -webkit-appearance: slider-vertical 已被 Chrome 废弃），
+   因此和进度条一样自绘，换来两平台一致。 */
+.vol-wrap { position: relative; flex: none; }
+.vol-pop {
+  position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%);
+  /* 底部留白兼作「桥」：指针从图标移向弹层时不会掠过空隙而丢失 hover */
+  padding: 10px 8px 8px;
+  background: var(--card); border: 1px solid var(--line-hi);
+  border-radius: var(--r-btn); box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
+  opacity: 0; visibility: hidden; transition: opacity .12s;
 }
-.vol:hover::-webkit-slider-thumb { background: var(--fg); }
+.vol-wrap:hover .vol-pop,
+.vol-wrap.open .vol-pop { opacity: 1; visibility: visible; }
+
+.vol-track {
+  width: 14px; height: 76px; position: relative; cursor: pointer;
+  display: flex; justify-content: center;
+}
+.vol-track::before {
+  content: ''; position: absolute; top: 0; bottom: 0; width: 3px;
+  background: var(--line-hi); border-radius: 2px;
+}
+.vol-fill {
+  position: absolute; bottom: 0; width: 3px;
+  background: var(--accent); border-radius: 2px;
+}
+.vol-knob {
+  position: absolute; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--accent); transform: translateY(50%);
+}
 </style>
