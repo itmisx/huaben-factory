@@ -171,11 +171,11 @@ func (i Info) PickVideoEncoder() string {
 func hint() string {
 	switch runtime.GOOS {
 	case "darwin":
-		return "未检出 FFmpeg。安装：brew install ffmpeg；或在偏好设置中手动指定可执行文件路径。"
+		return "未检出 FFmpeg。安装：brew install ffmpeg；或在应用设置中手动指定可执行文件路径。"
 	case "windows":
-		return "未检出 FFmpeg。安装：winget install Gyan.FFmpeg；或在偏好设置中手动指定可执行文件路径。"
+		return "未检出 FFmpeg。安装：winget install Gyan.FFmpeg；或在应用设置中手动指定可执行文件路径。"
 	default:
-		return "未检出 FFmpeg，请通过系统包管理器安装，或在偏好设置中手动指定路径。"
+		return "未检出 FFmpeg，请通过系统包管理器安装，或在应用设置中手动指定路径。"
 	}
 }
 

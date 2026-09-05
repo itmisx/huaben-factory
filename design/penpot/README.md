@@ -57,7 +57,7 @@ python3 tools/exp.py <shapeId> out.png
 | | 02b · 项目 · 新建 / 编辑 / 删除 | `boards/02b_project_dialogs.js` |
 | | 03 · 故事列表 | `boards/03_stories.js` |
 | | 03b · 故事 · 新建 / 基本信息 / 删除 | `boards/03b_story_dialogs.js` |
-| | 04 · 偏好设置 | `boards/04_settings.js` |
+| | 04 · 应用设置 | `boards/04_settings.js` |
 | | 05 · 降级与空态 | `boards/05_degraded_empty.js` |
 | 3 · 故事工作台 | 06 · 工作台 · 基本信息 | `boards/06_basic_info.js` |
 | | 07 · 工作台 ① 剧本分镜 | `boards/07_storyboard.js` |

@@ -1,16 +1,15 @@
 const T=storage.T,R=storage.rect,X=storage.txt,B=storage.btn,BD=storage.badge,F=storage.field;
-const old=storage.findBoard('04 · 偏好设置'); if(old) old.remove();
+const old=storage.findBoard('04 · 应用设置'); if(old) old.remove();
 const p=storage.pos(2,1);
-const b=storage.board('04 · 偏好设置',p.x,p.y,1280,840);
-storage.shell(b,{nav:'settings',crumb:['偏好设置']});
+const b=storage.board('04 · 应用设置',p.x,p.y,1280,840);
+storage.shell(b,{nav:'settings',crumb:['应用设置']});
 BD(b,1006,17,'2 组未保存','warn');
 X(b,1150,19,'重置为默认',{size:12,c:T.fg3});
 
-X(b,264,88,'偏好设置',{size:22,w:600});
-X(b,264,124,'保存即生效，无需重启；密钥写入系统钥匙串，界面仅掩码回显',{size:12,c:T.fg3});
+X(b,264,88,'应用设置',{size:22,w:600});
 
 // 左侧分组导航
-const groups=[['文本','DeepSeek'],['图像','Seedream'],['语音','seed-tts-2.0'],['合成','FFmpeg'],['资源','并发与预算']];
+const groups=[['文本','DeepSeek'],['图像','Seedream'],['语音','seed-tts-2.0'],['合成','FFmpeg'],['资源','并发与预算'],['关于','版本与运行环境']];
 const dirty=[1,2];   // 图像、语音两组有未保存改动
 groups.forEach(function(g,i){
   const y=168+i*56, on=i===1;
@@ -19,8 +18,6 @@ groups.forEach(function(g,i){
   X(b,284,y+27,g[1],{size:10,c:T.fg3,mono:true});
   if(dirty.indexOf(i)>=0) R(b,452,y+21,7,7,{fill:T.warn,r:4,name:'脏标记'});
 });
-X(b,264,460,'· 表示该组有未保存改动',{size:11,c:T.fg3});
-X(b,264,480,'切换分组不丢弃改动；「保存」统一提交全部分组',{size:11,c:T.fg3});
 
 // 右侧表单
 R(b,500,168,748,580,{fill:T.card,stroke:T.line,r:12,name:'图像设置'});

@@ -12,7 +12,7 @@ import {
 } from '../lib/dialogs'
 import { storyStatus } from '../lib/format'
 import {
-  nav, projects, ffmpeg, appInfo, expanded,
+  nav, projects, expanded,
   goProjects, goWorkbench, goSettings, toggleProject,
 } from '../lib/store'
 
@@ -112,15 +112,19 @@ function ep(n: number) {
         class="row settings"
         :class="{ active: nav.view === 'settings' }"
         @click="goSettings"
-      >偏好设置</div>
-
-      <div class="env">
-        <div class="env-title note">运行环境</div>
-        <div class="env-row">
-          <StatusDot :tone="ffmpeg?.found ? 'ok' : 'err'" />
-          <span class="mono">{{ ffmpeg?.found ? `FFmpeg ${ffmpeg.version || ''}`.trim() : 'FFmpeg 未就绪' }}</span>
-        </div>
-        <div class="note mono">{{ appInfo?.version }} · Wails 3</div>
+      >
+        <svg class="gear" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+          <path
+            d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"
+            fill="none" stroke="currentColor" stroke-width="1.6"
+          />
+          <path
+            d="M19.4 13a7.9 7.9 0 0 0 0-2l2-1.5-2-3.4-2.4 1a7.7 7.7 0 0 0-1.7-1l-.4-2.6h-4l-.4 2.6a7.7 7.7 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.9 7.9 0 0 0 0 2l-2 1.5 2 3.4 2.4-1c.5.4 1.1.8 1.7 1l.4 2.6h4l.4-2.6c.6-.2 1.2-.6 1.7-1l2.4 1 2-3.4-2-1.5Z"
+            fill="none" stroke="currentColor" stroke-width="1.6"
+            stroke-linejoin="round"
+          />
+        </svg>
+        <span>应用设置</span>
       </div>
     </footer>
   </aside>
@@ -207,10 +211,9 @@ aside {
 .trail.pinned .menu-slot { opacity: 1; }
 .row.story.active .ep { color: var(--accent); }
 
-footer { border-top: 1px solid var(--line); padding: 10px 8px 14px; }
-.settings { height: 34px; border-left: 3px solid transparent; }
-.settings.active { border-left-color: var(--accent); }
-.env { padding: 12px 11px 0; margin-top: 8px; border-top: 1px solid var(--line); }
-.env-title { margin-bottom: 6px; }
-.env-row { display: flex; align-items: center; gap: 7px; font-size: 12px; margin-bottom: 4px; }
+footer { border-top: 1px solid var(--line); padding: 10px 8px; }
+.settings { height: 36px; padding: 0 11px; color: var(--fg-2); }
+.settings:hover { color: var(--fg); }
+.settings.active { background: var(--card-hi); color: var(--fg); }
+.gear { flex: none; }
 </style>

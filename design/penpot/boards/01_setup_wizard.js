@@ -28,7 +28,7 @@ X(b,396,600,'/opt/homebrew/bin/ffmpeg',{size:11,c:T.fg3,mono:true});
 X(b,846,589,'重新检测',{size:12,c:T.fg2});
 
 R(b,362,654,556,1,{fill:T.line});
-X(b,362,678,'亦可稍后于偏好设置中补齐',{size:12,c:T.fg3});
+X(b,362,678,'亦可稍后于应用设置中补齐',{size:12,c:T.fg3});
 B(b,690,670,104,'稍后配置','ghost');
 B(b,806,670,112,'继续','primary');
 

@@ -19,7 +19,7 @@ import (
 // LeadPad 是成片尾部补足的时长，与 pipeline 的格间缓冲对应。
 const LeadPad = 0.35
 
-// Style 是字幕样式，对应偏好设置里的可配项。
+// Style 是字幕样式，对应应用设置里的可配项。
 type Style struct {
 	Width       int // 画面宽度；条带与画面等宽以便 overlay 时 x=0
 	StripH      int // 条带高度

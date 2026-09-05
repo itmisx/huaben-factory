@@ -100,7 +100,7 @@ export function actionFor(code: string): ToastAction | undefined {
     case 'ARK_KEY_INVALID':
     case 'TTS_AUTH_FAILED':
     case 'FFMPEG_MISSING':
-      return { label: '去偏好设置', run: goSettings }
+      return { label: '去应用设置', run: goSettings }
     default:
       // 欠费、限流、内容审核拒绝等：应用内没有可执行的下一步，
       // 报错文案本身已说明该做什么，硬塞一个按钮反而误导

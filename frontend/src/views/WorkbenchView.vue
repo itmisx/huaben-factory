@@ -198,7 +198,7 @@ async function cancel() {
         剧本、出图、配音均调用在线服务并按量计费；十格上下的一话通常需要数分钟。
       </p>
       <p v-if="blocked.length" class="note err-line">
-        未就绪的步骤会失败，其余步骤仍会照常执行。可先去偏好设置补齐凭据。
+        未就绪的步骤会失败，其余步骤仍会照常执行。可先去应用设置补齐凭据。
       </p>
 
       <template #actions>

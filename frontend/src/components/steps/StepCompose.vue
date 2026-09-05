@@ -39,7 +39,7 @@ async function recompose() {
 <template>
   <div v-if="!ffmpeg?.found" class="card empty">
     <h3>FFmpeg 不可用</h3>
-    <p class="sub">成片合成依赖 FFmpeg，其余步骤不受影响。可在偏好设置的「合成」组指定其路径。</p>
+    <p class="sub">成片合成依赖 FFmpeg，其余步骤不受影响。可在应用设置的「合成」组指定其路径。</p>
   </div>
 
   <div v-else class="col">
