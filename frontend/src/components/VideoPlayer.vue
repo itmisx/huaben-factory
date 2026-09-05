@@ -1,0 +1,186 @@
+<script setup lang="ts">
+// 自绘控制条，不用 <video controls>。
+//
+// 原生控件在 macOS 由 WKWebView 绘制、在 Windows 由 WebView2 绘制，两边的
+// 布局与配色都不一样，也不受设计令牌约束——音量键跑到右上角就是这么来的。
+// 自绘换来两平台一致，代价是这一百来行。
+import { computed, onUnmounted, ref } from 'vue'
+
+defineProps<{ src: string }>()
+
+const el = ref<HTMLVideoElement | null>(null)
+const playing = ref(false)
+const cur = ref(0)
+const dur = ref(0)
+const volume = ref(1)
+const muted = ref(false)
+const dragging = ref(false)
+
+const pct = computed(() => (dur.value > 0 ? (cur.value / dur.value) * 100 : 0))
+
+function clock(s: number): string {
+  if (!isFinite(s) || s < 0) s = 0
+  const m = Math.floor(s / 60)
+  const r = Math.floor(s % 60)
+  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`
+}
+
+function toggle() {
+  const v = el.value
+  if (!v) return
+  if (v.paused) void v.play()
+  else v.pause()
+}
+
+/** 进度条按点击位置换算时间；拖动期间不让 timeupdate 把滑块拽回去。 */
+function seekFrom(e: MouseEvent, track: HTMLElement) {
+  const v = el.value
+  if (!v || !dur.value) return
+  const r = track.getBoundingClientRect()
+  const ratio = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width))
+  v.currentTime = ratio * dur.value
+  cur.value = v.currentTime
+}
+
+function onTrackDown(e: MouseEvent) {
+  const track = e.currentTarget as HTMLElement
+  dragging.value = true
+  seekFrom(e, track)
+  const move = (ev: MouseEvent) => seekFrom(ev, track)
+  const up = () => {
+    dragging.value = false
+    window.removeEventListener('mousemove', move)
+    window.removeEventListener('mouseup', up)
+  }
+  window.addEventListener('mousemove', move)
+  window.addEventListener('mouseup', up)
+}
+
+function onVolume(e: Event) {
+  const v = el.value
+  if (!v) return
+  volume.value = Number((e.target as HTMLInputElement).value)
+  v.volume = volume.value
+  // 拖到 0 视作静音，拖离 0 自动解除——否则用户要点两处才能出声
+  v.muted = volume.value === 0
+  muted.value = v.muted
+}
+
+function toggleMute() {
+  const v = el.value
+  if (!v) return
+  v.muted = !v.muted
+  muted.value = v.muted
+  if (!v.muted && v.volume === 0) {
+    v.volume = 1
+    volume.value = 1
+  }
+}
+
+function fullscreen() {
+  void el.value?.requestFullscreen?.()
+}
+
+function onTime() {
+  if (!dragging.value && el.value) cur.value = el.value.currentTime
+}
+function onMeta() {
+  if (el.value) dur.value = el.value.duration
+}
+
+onUnmounted(() => el.value?.pause())
+</script>
+
+<template>
+  <div class="player">
+    <video
+      ref="el" :src="src" preload="metadata"
+      @click="toggle"
+      @play="playing = true" @pause="playing = false"
+      @timeupdate="onTime" @loadedmetadata="onMeta"
+    />
+
+    <div class="bar">
+      <button class="icon" :title="playing ? '暂停' : '播放'" @click="toggle">
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+          <path v-if="!playing" d="M4 2.5v11l9-5.5z" fill="currentColor" />
+          <g v-else fill="currentColor"><rect x="4" y="2.5" width="3" height="11" rx="1" /><rect x="9" y="2.5" width="3" height="11" rx="1" /></g>
+        </svg>
+      </button>
+
+      <span class="time mono">{{ clock(cur) }}</span>
+
+      <div class="track" @mousedown="onTrackDown">
+        <div class="fill" :style="{ width: `${pct}%` }" />
+        <i class="knob" :style="{ left: `${pct}%` }" />
+      </div>
+
+      <span class="time mono dim">{{ clock(dur) }}</span>
+
+      <button class="icon" :title="muted ? '取消静音' : '静音'" @click="toggleMute">
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+          <path d="M3 6h2.5L9 3v10L5.5 10H3z" fill="currentColor" />
+          <template v-if="!muted">
+            <path d="M11 5.6a3.4 3.4 0 0 1 0 4.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+            <path d="M12.8 3.8a6 6 0 0 1 0 8.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+          </template>
+          <path v-else d="M11.2 6l3.2 4M14.4 6l-3.2 4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" fill="none" />
+        </svg>
+      </button>
+      <input
+        class="vol" type="range" min="0" max="1" step="0.02"
+        :value="muted ? 0 : volume" @input="onVolume"
+      />
+
+      <button class="icon" title="全屏" @click="fullscreen">
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+          <path d="M2 6V2.6h3.4M14 6V2.6h-3.4M2 10v3.4h3.4M14 10v3.4h-3.4"
+                fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </button>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.player { background: #000; }
+video { width: 100%; display: block; max-height: 52vh; cursor: pointer; }
+
+.bar {
+  display: flex; align-items: center; gap: 10px;
+  height: 42px; padding: 0 14px;
+  background: var(--surface); border-top: 1px solid var(--line);
+}
+.icon {
+  height: 26px; width: 26px; padding: 0; flex: none;
+  background: transparent; border: none; border-radius: var(--r-ctl);
+  color: var(--fg-2); display: grid; place-items: center;
+}
+.icon:hover { background: var(--card-hi); color: var(--fg); }
+.time { font-size: 11px; flex: none; }
+
+.track {
+  flex: 1; height: 14px; position: relative; cursor: pointer;
+  display: flex; align-items: center;
+}
+.track::before {
+  content: ''; position: absolute; left: 0; right: 0; height: 3px;
+  background: var(--line-hi); border-radius: 2px;
+}
+.fill { position: absolute; left: 0; height: 3px; background: var(--accent); border-radius: 2px; }
+.knob {
+  position: absolute; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--accent); transform: translateX(-50%);
+  opacity: 0; transition: opacity .12s;
+}
+.track:hover .knob { opacity: 1; }
+
+/* 音量条：range 的原生外观同样两平台不一致，一并自绘 */
+.vol { width: 68px; flex: none; height: 14px; appearance: none; background: transparent; }
+.vol::-webkit-slider-runnable-track { height: 3px; background: var(--line-hi); border-radius: 2px; }
+.vol::-webkit-slider-thumb {
+  appearance: none; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--fg-2); margin-top: -3px;
+}
+.vol:hover::-webkit-slider-thumb { background: var(--fg); }
+</style>

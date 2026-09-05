@@ -61,6 +61,16 @@ export function ResynthLine(projectID: string, storyID: string, panelID: string,
 }
 
 /**
+ * RevealArtifact 在系统文件管理器中定位该故事目录下的某个产物。
+ * 
+ * 路径在 Go 侧拼接并做包含性校验：前端只持有相对路径，把故事的绝对目录
+ * 下放给前端既无必要，也让 ../ 穿越有了可乘之机。
+ */
+export function RevealArtifact(projectID: string, storyID: string, rel: string): $CancellablePromise<void> {
+    return $Call.ByID(530615971, projectID, storyID, rel);
+}
+
+/**
  * Run 触发运行。异步返回，进度经事件推送。
  * 
  * 作用域由 stages 决定，与顶栏两个按钮对应：

@@ -2,7 +2,9 @@ package services
 
 import (
 	"context"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -62,6 +64,15 @@ func (s *SystemService) PickDirectory(title string) (string, error) {
 func (s *SystemService) RevealInFolder(path string) error {
 	if path == "" {
 		return model.Errf(model.CodeInvalidInput, "路径为空")
+	}
+	// 必须是存在的绝对路径。调用方曾传过相对路径：open(1) 以应用自身的工作目录
+	// 去解析，必然落空；而下面只 Start 不 Wait，启动之后的失败无从得知，
+	// 于是表现为「点了没反应，也没有任何报错」。这两条校验把失败提前暴露出来。
+	if !filepath.IsAbs(path) {
+		return model.Errf(model.CodeInvalidInput, "需要绝对路径，实得 %q", path)
+	}
+	if _, err := os.Stat(path); err != nil {
+		return model.Errf(model.CodeNotFound, "路径不存在：%s", path)
 	}
 	var cmd *exec.Cmd
 	switch runtime.GOOS {

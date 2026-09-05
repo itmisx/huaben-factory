@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { StoryService, SystemService } from '../../../bindings/huaben-factory/internal/services'
+import VideoPlayer from '../VideoPlayer.vue'
+import { StoryService } from '../../../bindings/huaben-factory/internal/services'
 import { StageState } from '../../../bindings/huaben-factory/internal/model/models'
 import { seconds } from '../../lib/format'
 import { attempt, ffmpeg } from '../../lib/store'
@@ -21,8 +22,9 @@ const lineCount = computed(() =>
 async function reveal() {
   const s = story.value
   if (!s) return
-  // 交给系统文件管理器定位，比在应用内做一个半吊子的文件浏览器实在
-  await attempt(() => SystemService.RevealInFolder(`${s.storyId}/output/project.mp4`))
+  // 路径由 Go 侧按故事目录拼接：前端只持有相对路径，先前直接把它当绝对路径
+  // 传给 open(1)，被按应用的工作目录解析，点了毫无反应
+  await attempt(() => StoryService.RevealArtifact(s.projectId, s.storyId, 'output/project.mp4'))
 }
 
 async function recompose() {
@@ -53,12 +55,7 @@ async function recompose() {
     </section>
 
     <section class="card player">
-      <video
-        v-if="composed"
-        :src="artifactURL('output/project.mp4')"
-        controls
-        preload="metadata"
-      />
+      <VideoPlayer v-if="composed" :src="artifactURL('output/project.mp4')" />
       <div v-else class="pending">
         <template v-if="running">
           <div class="bar"><i :style="{ width: `${composeProgress * 100}%` }" /></div>
@@ -93,7 +90,6 @@ async function recompose() {
 .tally b { font-size: 18px; font-weight: 600; }
 
 .player { padding: 0; overflow: hidden; }
-video { width: 100%; display: block; background: #000; max-height: 56vh; }
 .pending {
   min-height: 280px; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 12px; background: var(--input);

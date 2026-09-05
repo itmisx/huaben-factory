@@ -10,6 +10,7 @@ import (
 
 	"huaben-factory/internal/model"
 	"huaben-factory/internal/orchestr"
+	"huaben-factory/internal/store"
 )
 
 // StoryService 管理二级单元 —— 剧集中的一话。
@@ -322,4 +323,20 @@ func orDefaultStr(v, d string) string {
 		return d
 	}
 	return v
+}
+
+// RevealArtifact 在系统文件管理器中定位该故事目录下的某个产物。
+//
+// 路径在 Go 侧拼接并做包含性校验：前端只持有相对路径，把故事的绝对目录
+// 下放给前端既无必要，也让 ../ 穿越有了可乘之机。
+func (s *StoryService) RevealArtifact(projectID, storyID, rel string) error {
+	p, err := s.deps.Store.Project(projectID)
+	if err != nil {
+		return err
+	}
+	full, ok := safeJoin(store.StoryDir(p.WorkDir, storyID), rel)
+	if !ok {
+		return model.Errf(model.CodeInvalidInput, "非法的产物路径：%s", rel)
+	}
+	return NewSystemServiceLazy(s.deps).RevealInFolder(full)
 }
