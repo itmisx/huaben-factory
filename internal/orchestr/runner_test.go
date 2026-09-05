@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -527,5 +528,90 @@ func TestRun_已完成的故事需Force才会重跑(t *testing.T) {
 	waitIdle(t, runner, "s1")
 	if got := countStoryboardRuns(); got <= first {
 		t.Errorf("force 应当重跑，剧本分镜仍只启动了 %d 次", got)
+	}
+}
+
+// seedSpy 记下每次出图实际收到的 seed。
+type seedSpy struct {
+	mu    sync.Mutex
+	seeds []int64
+}
+
+func (s *seedSpy) ID() string { return "seedspy" }
+
+func (s *seedSpy) GeneratePanel(_ context.Context, req imagefake.Request) (*imagefake.Result, error) {
+	s.mu.Lock()
+	s.seeds = append(s.seeds, req.Seed)
+	s.mu.Unlock()
+	if err := os.MkdirAll(filepath.Dir(req.OutPath), 0o755); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(req.OutPath, []byte("png"), 0o644); err != nil {
+		return nil, err
+	}
+	// 模拟真实后端：没给 seed 就自己取一个，并如实回传
+	seed := req.Seed
+	if seed == 0 {
+		seed = 20260906
+	}
+	return &imagefake.Result{Path: req.OutPath, SeedUsed: seed, Backend: "seedspy"}, nil
+}
+
+// 重绘必须换一张图，所以不能把上次存下的 seed 钉回请求里。
+//
+// 曾经会：首次出图把 SeedUsed 写进 panel.Seed，重绘时又原样读回来当入参。
+// 后端若认这个参数，同 prompt + 同 seed 得到的就是同一张图——用户点了「重绘」，
+// 画面纹丝不动，而界面一路显示成功，看不出是哪一步把它锁死的。
+func TestRunImage_重绘不复用上次的种子(t *testing.T) {
+	st, runner, _ := setup(t)
+	spy := &seedSpy{}
+	prov := *runner.providers()
+	prov.Image = spy
+	runner.SetProviders(prov)
+
+	if _, err := st.CreateProject("p1", "科普", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	story, err := st.CreateStory("p1", "s1", "标题", "命题", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	story.Storyboard = &model.Storyboard{Version: 1, DurationTargetS: 18}
+	if err := st.SaveStory(story); err != nil {
+		t.Fatal(err)
+	}
+
+	// 先走完整链路：分镜阶段才会产出格子，只跑 image 的话没有东西可画
+	runner.Run("p1", "s1", RunRequest{})
+	waitIdle(t, runner, "s1")
+
+	after, _ := st.LoadStory("p1", "s1")
+	if after.Storyboard == nil || len(after.Storyboard.Panels) == 0 {
+		t.Fatal("首轮没有产出分镜")
+	}
+	target := after.Storyboard.Panels[0]
+	if target.Seed == nil || *target.Seed == 0 {
+		t.Fatalf("出图后应留下 seed 存档，实际 %v", target.Seed)
+	}
+
+	spy.mu.Lock()
+	spy.seeds = nil
+	spy.mu.Unlock()
+
+	if err := runner.Run("p1", "s1", RunRequest{
+		Stages: []string{model.StageImage}, Panels: []string{target.PanelID}, Force: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, runner, "s1")
+
+	spy.mu.Lock()
+	got := append([]int64(nil), spy.seeds...)
+	spy.mu.Unlock()
+	if len(got) != 1 {
+		t.Fatalf("重绘应只出一格，实际调用 %d 次", len(got))
+	}
+	if got[0] != 0 {
+		t.Errorf("重绘不该带上存档的 seed，实际传了 %d", got[0])
 	}
 }

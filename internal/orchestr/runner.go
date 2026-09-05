@@ -393,10 +393,9 @@ func (r *Runner) runImage(ctx context.Context, st *model.Story, dir string, only
 
 			r.bus.Panel(PanelEvent{StoryID: st.StoryID, PanelID: pn.PanelID, State: "running"})
 			out := filepath.Join(dir, "panels", pn.PanelID+".png")
+			// 不复用上次存下的 seed：钉住它意味着重绘会拿回同一张图，
+			// 而「重绘」的全部意义就是换一张。传 0 让 Provider 每次现取随机种子。
 			seed := int64(0)
-			if pn.Seed != nil {
-				seed = *pn.Seed
-			}
 			res, err := r.providers().Image.GeneratePanel(gctx, imageprov.Request{
 				PromptEN: pn.VisualPromptEN, Negative: pn.NegativePrompt,
 				Width: w, Height: h, Seed: seed, OutPath: out,
@@ -421,6 +420,7 @@ func (r *Runner) runImage(ctx context.Context, st *model.Story, dir string, only
 			rel := filepath.Join("panels", filepath.Base(res.Path))
 			pn.ImageFile = rel
 			pn.ImageBackend = res.Backend
+			// 只记不用：出图后留个凭据，排查「这格当时是怎么画出来的」时有据可查
 			pn.Seed = &res.SeedUsed
 			mu.Unlock()
 			// 事件必须带上图片路径：故事板要到整个阶段收尾才落盘并回传前端，

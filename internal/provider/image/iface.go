@@ -19,7 +19,8 @@ type Request struct {
 	OnRetry func(attempt int, reason string)
 }
 
-// Result 回传实际使用的 seed，供写回故事板以保证可复现。
+// Result 回传实际使用的 seed。故事板只把它当出图凭据存档，不会在下次
+// 重绘时拿回来复用——钉住旧 seed 会让「重绘」原样返回同一张图。
 type Result struct {
 	Path     string
 	SeedUsed int64

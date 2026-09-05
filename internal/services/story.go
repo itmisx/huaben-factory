@@ -282,9 +282,11 @@ func (s *StoryService) RegeneratePanel(projectID, storyID, panelID string, opt R
 }
 
 // RegenOpt 是重绘弹层的入参。
+//
+// 曾经还有一个 Seed 字段，但 RegeneratePanel 从未读过它——前端认真填了个数字，
+// 到这里就被丢掉。界面上是个从未起作用的输入框，已删。
 type RegenOpt struct {
 	PromptOverride string `json:"promptOverride"`
-	Seed           *int64 `json:"seed"`
 	Persist        bool   `json:"persist"` // 写回故事板，还是仅本次生效
 }
 

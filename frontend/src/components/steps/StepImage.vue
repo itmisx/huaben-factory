@@ -10,7 +10,7 @@ import { story, panelState, panelImage, panelRev, panelAttempt, artifactURL } fr
 
 const panels = computed(() => story.value?.storyboard?.panels ?? [])
 const regen = ref<Panel | null>(null)
-const opt = ref({ promptOverride: '', seed: null as number | null, persist: false })
+const opt = ref({ promptOverride: '', persist: false })
 const busy = ref(false)
 
 /**
@@ -39,7 +39,7 @@ function tone(p: Panel): Tone {
 
 function openRegen(p: Panel) {
   regen.value = p
-  opt.value = { promptOverride: p.visual_prompt_en, seed: p.seed ?? null, persist: false }
+  opt.value = { promptOverride: p.visual_prompt_en, persist: false }
 }
 
 async function submitRegen() {
@@ -49,7 +49,6 @@ async function submitRegen() {
   busy.value = true
   const r = await attempt(() => StoryService.RegeneratePanel(s.projectId, s.storyId, p.panel_id, {
     promptOverride: opt.value.promptOverride,
-    seed: opt.value.seed === null ? null : Number(opt.value.seed),
     persist: opt.value.persist,
   }))
   busy.value = false
@@ -89,8 +88,6 @@ async function submitRegen() {
           <span class="scene">{{ p.scene }}</span>
         </div>
         <div class="line2">
-          <span class="note mono">seed {{ p.seed ?? '—' }}</span>
-          <div class="spacer" />
           <button class="ghost sm" :disabled="story?.running" @click="openRegen(p)">重绘</button>
         </div>
       </div>
@@ -102,16 +99,10 @@ async function submitRegen() {
       <span>绘图提示词</span>
       <textarea v-model="opt.promptOverride" class="mono" rows="5" />
     </label>
-    <div class="pair mt">
-      <label class="field">
-        <span>随机种子（留空则随机）</span>
-        <input v-model.number="opt.seed" type="number" class="mono" />
-      </label>
-      <label class="field check">
-        <input v-model="opt.persist" type="checkbox" />
-        <span>写回故事板</span>
-      </label>
-    </div>
+    <label class="field check mt">
+      <input v-model="opt.persist" type="checkbox" />
+      <span>写回故事板</span>
+    </label>
     <p class="note mt-s">不写回时改动仅对本次重绘生效，故事板保持原样。</p>
 
     <template #actions>
@@ -136,11 +127,9 @@ async function submitRegen() {
 .line1 { display: flex; align-items: center; gap: 8px; }
 .pid { font-size: 11px; color: var(--fg-3); }
 .scene { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.line2 { display: flex; align-items: center; gap: 8px; margin-top: 9px; }
-.spacer { flex: 1; }
+.line2 { display: flex; justify-content: flex-end; margin-top: 9px; }
 
-.pair { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: end; }
-.check { display: flex; align-items: center; gap: 8px; height: 38px; }
+.check { display: flex; align-items: center; gap: 8px; }
 .check input { width: auto; height: auto; }
 .check span { margin: 0; font-size: 13px; color: var(--fg); }
 .mt { margin-top: 14px; } .mt-s { margin-top: 8px; }
