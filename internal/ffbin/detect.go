@@ -23,8 +23,8 @@ type Info struct {
 	// VideoEncoder 是本机实际会用的视频编码器，由 PickVideoEncoder 选出。
 	// 前端拿不到 Go 方法，而「用哪个编码器」正是排查成片问题时最该看的一条。
 	VideoEncoder string `json:"videoEncoder"`
-	Source      string   `json:"source"` // configured | path | wellknown
-	Hint        string   `json:"hint"`   // 未找到时给前端展示的引导
+	Source       string `json:"source"` // configured | path | wellknown
+	Hint         string `json:"hint"`   // 未找到时给前端展示的引导
 }
 
 // wellKnownDirs 是 PATH 之外还要翻的目录。
