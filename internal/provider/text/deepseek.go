@@ -28,7 +28,7 @@ type DeepSeek struct {
 
 func NewDeepSeek(apiKey, baseURL, mdl string, timeoutS, maxTokens int) *DeepSeek {
 	if timeoutS <= 0 {
-		timeoutS = 180
+		timeoutS = 600
 	}
 	return &DeepSeek{
 		APIKey: apiKey, BaseURL: strings.TrimRight(baseURL, "/"), Model: mdl,
@@ -48,8 +48,15 @@ const (
 	maxCalls = 6
 	// maxFixRounds 是把错误清单拼回对话让模型自我修正的轮数（PRD FR-2.7）。
 	maxFixRounds = 2
-	// maxStoryboardBudget 是总时长硬上限，防止「重试 × 单次超时」把等待拖到十几分钟。
-	maxStoryboardBudget = 10 * time.Minute
+	// maxStoryboardBudget 是总时长硬上限，防止「重试 × 单次超时」无限拖长。
+	//
+	// 它必须留得下不止一次尝试。单次超时默认 600 秒，而预算是 3×超时；
+	// 上限若仍是 10 分钟，预算就恰好等于一次请求的超时——第一次请求耗满时间
+	// 就把预算用光，限流退避、5xx 重试、校验修正一次都跑不成，全被外层
+	// context 当场掐断，而且报的是「编剧超时」，看不出重试根本没发生。
+	// 20 分钟能容下两次跑满的尝试；超时设得比默认小的用户不受影响
+	// （3×180=540 秒远在上限之内）。
+	maxStoryboardBudget = 20 * time.Minute
 )
 
 // backoffBase 做成变量而非常量，同包测试可直接调小；不做成配置项——
@@ -308,7 +315,7 @@ func (d *DeepSeek) chat(ctx context.Context, msgs []chatMsg, maxTok int) (chatOu
 	resp, err := d.client.Do(req)
 	if err != nil {
 		// 超时与断网要分开说。此前二者都报「无法连接 DeepSeek」，
-		// 把「等了 180 秒没等到」误诊成「网络不通」，排查方向直接跑偏。
+		// 把「等满了超时没等到」误诊成「网络不通」，排查方向直接跑偏。
 		var ne net.Error
 		if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()) {
 			return chatOut{}, model.Wrap(err, model.CodeNetworkUnreachable,

@@ -112,7 +112,9 @@ func Fields() []Field {
 			ShowWhen: map[string][]string{KeyTextBackend: {"deepseek"}}},
 		{Key: KeyDeepSeekBaseURL, Group: "文本", Label: "接入地址", Type: "str",
 			ShowWhen: map[string][]string{KeyTextBackend: {"deepseek"}}},
-		{Key: KeyDeepSeekTimeoutS, Group: "文本", Label: "请求超时（秒）", Type: "int", Min: 30, Max: 600,
+		{Key: KeyDeepSeekTimeoutS, Group: "文本", Label: "请求超时（秒）", Type: "int", Min: 30, Max: 1200,
+			Help: "单次请求的等待上限。剧本分镜是整条流水线里最慢的一步，" +
+				"思考型模型出一份十几格的分镜可能要好几分钟；调小容易在正常出稿时误杀",
 			ShowWhen: map[string][]string{KeyTextBackend: {"deepseek"}}},
 		{Key: KeyDeepSeekMaxTokens, Group: "文本", Label: "输出上限（tokens）", Type: "int",
 			Min: 0, Max: 32768,
@@ -204,7 +206,7 @@ func defaults() map[string]string {
 		KeyDefaultDurationS: "60",
 
 		KeyTextBackend: "deepseek", KeyDeepSeekModel: "deepseek-v4-flash",
-		KeyDeepSeekBaseURL: "https://api.deepseek.com", KeyDeepSeekTimeoutS: "180", KeyDeepSeekMaxTokens: "0",
+		KeyDeepSeekBaseURL: "https://api.deepseek.com", KeyDeepSeekTimeoutS: "600", KeyDeepSeekMaxTokens: "0",
 		KeyPromptLang: model.DefaultPromptLang,
 
 		// 默认取 5.0：与 2560×1440 的默认出图尺寸配套（5.0 有 ≥3,686,400 像素的下限）。

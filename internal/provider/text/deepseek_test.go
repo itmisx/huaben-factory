@@ -494,3 +494,36 @@ func TestDeepSeek_模型输出非JSON时要带上实际输出(t *testing.T) {
 		t.Errorf("cause 里应能看到模型到底吐了什么，实得 %q", cause)
 	}
 }
+
+// 总预算必须容得下不止一次尝试。
+//
+// 预算是 3×单次超时，再被 maxStoryboardBudget 封顶。两者一旦相等，第一次请求
+// 耗满时间就把预算用光——限流退避、5xx 重试、校验修正统统跑不成，全被外层
+// context 当场掐断，报出来的还是「编剧超时」，看不出重试根本没发生。
+//
+// 这条不是理论担忧：把单次超时从 180 秒调到 600 秒时，旧的 10 分钟上限
+// 正好等于一次请求的超时。
+func TestDeepSeek_总预算要容得下重试(t *testing.T) {
+	def := NewDeepSeek("sk-test", "https://x", "m", 0, 0) // 0 表示取默认超时
+	budget := 3 * def.Timeout
+	if budget > maxStoryboardBudget {
+		budget = maxStoryboardBudget
+	}
+	if budget <= def.Timeout {
+		t.Fatalf("总预算 %s 不大于单次超时 %s，一次都重试不了", budget, def.Timeout)
+	}
+	if n := budget / def.Timeout; n < 2 {
+		t.Errorf("总预算只够 %d 次跑满的尝试，至少要能跑两次", n)
+	}
+}
+
+// 设置页允许的最大值必须够得着默认值，否则默认配置在界面上是非法的。
+func TestDeepSeek_默认超时在设置页可调范围内(t *testing.T) {
+	def := NewDeepSeek("sk-test", "https://x", "m", 0, 0)
+	// 与 config.Fields() 里 KeyDeepSeekTimeoutS 的 Min/Max 保持一致
+	const uiMin, uiMax = 30, 1200
+	s := int(def.Timeout / time.Second)
+	if s < uiMin || s > uiMax {
+		t.Errorf("默认超时 %d 秒不在设置页的 [%d, %d] 内", s, uiMin, uiMax)
+	}
+}
