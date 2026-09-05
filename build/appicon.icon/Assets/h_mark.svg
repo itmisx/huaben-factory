@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- 白色字母 H：两根竖干 + 一根横梁。背景红由 icon.json 的 fill 提供，
+       macOS 26 由系统负责裁形与材质，这一层只放前景字形。 -->
+  <g fill="#FFFFFF">
+    <rect x="322.5" y="273" width="97" height="478"/>
+    <rect x="604.5" y="273" width="97" height="478"/>
+    <rect x="419.5" y="463.5" width="185" height="97"/>
+  </g>
+</svg>
