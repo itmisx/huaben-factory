@@ -57,17 +57,16 @@ storage.shell = function(b, opts) {
     }
   });
 
-  // ── 底部：偏好设置 / 运行环境 ──
-  R(b,16,640,200,1,{fill:T.line});
+  // ── 底部：仅「应用设置」一项 ──
+  // 运行环境（FFmpeg 版本、应用版本）已移入设置页的「关于」栏：
+  // 侧栏放不下路径，也给不了「重新探测」这类操作，只显示状态没有意义。
+  R(b,16,754,200,1,{fill:T.line});
   const setOn = opts.nav === 'settings';
-  if (setOn) { R(b,12,656,208,36,{fill:T.cardHi,r:7}); R(b,12,664,3,20,{fill:T.accent,r:2}); }
-  X(b,28,666,'偏好设置',{size:13,w:setOn?500:400,c:setOn?T.fg:T.fg2});
-  R(b,16,726,200,1,{fill:T.line});
-  X(b,24,742,'运行环境',{size:11,c:T.fg3,w:600,ls:1});
-  const ff = opts.ffmpeg === false;
-  R(b,24,764,7,7,{fill: ff?T.warn:T.ok, r:4});
-  X(b,38,760,ff ? 'FFmpeg 未就绪' : 'FFmpeg 7.1.1',{size:12,c: ff?T.warn:T.fg2});
-  X(b,24,786,'0.1.0 · Wails 3',{size:11,c:T.fg3,mono:true});
+  if (setOn) R(b,12,770,208,36,{fill:T.cardHi,r:7});
+  // 齿轮图标：外圈 + 轴心，两个同心圆足以在设计稿尺度上读出来
+  R(b,28,780,16,16,{stroke:setOn?T.fg:T.fg2,r:8,name:'齿轮'});
+  R(b,33,785,6,6,{stroke:setOn?T.fg:T.fg2,r:3});
+  X(b,54,780,'应用设置',{size:13,w:setOn?500:400,c:setOn?T.fg:T.fg2});
 
   // ── 顶栏 ──
   R(b,232,0,1048,56,{fill:T.bg,name:'顶栏'});
