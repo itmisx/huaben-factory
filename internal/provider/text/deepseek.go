@@ -37,12 +37,18 @@ func NewDeepSeek(apiKey, baseURL, mdl string, timeoutS int) *DeepSeek {
 
 func (d *DeepSeek) ID() string { return "deepseek" }
 
-const systemPrompt = `你是白板手绘漫画的分镜编剧。输出严格符合给定 JSON schema 的 storyboard。
+// buildSystemPrompt 按风格档拼系统提示词。
+//
+// 锚点必须随风格变化：先前只有一份写死 "no color" 的锚点，而它被要求逐格
+// 一字不改地复用——于是选了淡彩档也照样出黑白，用户提示词里那句「可加少量
+// 淡彩点缀」被锚点直接压过去了。
+func buildSystemPrompt(style string) string {
+	return `你是白板手绘漫画的分镜编剧。输出严格符合给定 JSON schema 的 storyboard。
 
 规则：
 1. 中文叙事，总字数按目标时长：约 4–5 字/秒（含句间停顿）。
 2. 每格 visual_prompt_en 必须以下面的风格锚点开头，一字不改：
-   ` + styleAnchor + `
+   ` + StyleAnchor(style) + `
 3. 画面内禁止出现文字：每格 visual_prompt_en 末尾必须附加 "` + negative + `"。
    白板漫画的文字全部由字幕层呈现。
 4. 角色由你根据命题自行设定并写入 characters[]，每个角色给出 appearance_cn 与 appearance_en。
@@ -64,6 +70,7 @@ const systemPrompt = `你是白板手绘漫画的分镜编剧。输出严格符�
     "lines": [{"speaker":"narrator 或角色id","text":"台词"}]
   }]
 }`
+}
 
 type chatReq struct {
 	Model          string         `json:"model"`
@@ -95,7 +102,7 @@ func (d *DeepSeek) GenerateStoryboard(ctx context.Context, in Input) (*model.Sto
 
 	// 校验失败时把错误清单拼回对话重试，最多 2 次（PRD FR-2.7）
 	var lastErr error
-	msgs := []chatMsg{{Role: "system", Content: systemPrompt}, {Role: "user", Content: user}}
+	msgs := []chatMsg{{Role: "system", Content: buildSystemPrompt(in.Style)}, {Role: "user", Content: user}}
 	for attempt := 0; attempt < 3; attempt++ {
 		raw, err := d.chat(ctx, msgs)
 		if err != nil {
@@ -123,8 +130,10 @@ func buildUserPrompt(in Input) string {
 	if in.AspectRatio != "" {
 		fmt.Fprintf(&b, "画幅：%s\n", in.AspectRatio)
 	}
+	// 与锚点同义复述一遍：锚点是给绘图模型看的英文，这里是给编剧模型看的中文，
+	// 两处措辞必须一致，否则编剧会按中文那句去写、锚点又把它压回去
 	if in.Style == model.StyleColor {
-		b.WriteString("画风：黑白线稿基础上可加少量淡彩点缀（每格至多一种点缀色）\n")
+		b.WriteString("画风：黑白线稿 + 少量平涂淡彩（只给关键物体上色，不要渐变与阴影）\n")
 	} else {
 		b.WriteString("画风：纯黑白线稿\n")
 	}
@@ -229,7 +238,7 @@ func parseAndValidate(raw string, in Input) (*model.Storyboard, error) {
 		Version: 1, Title: r.Title,
 		DurationTargetS: orInt(in.DurationTargetS, 60),
 		AspectRatio:     orDefault(in.AspectRatio, model.AspectLandscape),
-		Style:           orDefault(in.Style, model.StyleMono),
+		Style:           orDefault(in.Style, model.DefaultStyle),
 	}
 	charIDs := map[string]string{} // id → appearance_en
 	for _, c := range r.Characters {

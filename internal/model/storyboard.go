@@ -51,6 +51,10 @@ const (
 	StyleMono  = "whiteboard_bw"
 	StyleColor = "whiteboard_color"
 
+	// DefaultStyle 是新故事的默认画风。默认值曾散在编剧、服务层与两个表单里，
+	// 四处各写一份必然漂移——集中在这里，改一处即全链路生效。
+	DefaultStyle = StyleColor
+
 	SpeakerNarrator = "narrator"
 )
 

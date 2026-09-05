@@ -8,7 +8,7 @@ import { dialog, closeDialog } from '../../lib/dialogs'
 
 const form = ref<CreateStoryIn>({
   title: '', topic: '', script: '',
-  durationS: 60, aspectRatio: '16:9', style: 'whiteboard_bw',
+  durationS: 60, aspectRatio: '16:9', style: 'whiteboard_color',
 })
 const busy = ref(false)
 
@@ -60,8 +60,8 @@ async function submit() {
       <label class="field">
         <span>画风</span>
         <select v-model="form.style">
-          <option value="whiteboard_bw">白板黑白</option>
           <option value="whiteboard_color">白板淡彩</option>
+          <option value="whiteboard_bw">白板黑白</option>
         </select>
       </label>
     </div>

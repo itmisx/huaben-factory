@@ -18,8 +18,27 @@ func NewFake() *Fake { return &Fake{} }
 
 func (f *Fake) ID() string { return "fake" }
 
-const styleAnchor = "whiteboard doodle comic strip, black ink hand-drawn sketch on plain white background, " +
-	"thin outline, simple cartoon shapes, no shading, no color, clean minimal board illustration"
+// 风格锚点分两档，逐格复用同一段以保证跨格风格一致。
+//
+// 两档共享「白板 + 黑色墨线 + 纯白底 + 细线 + 简形」的骨架，差别只在上色：
+// 黑白档显式写 no color，淡彩档改为少量平涂色块并禁止渐变——若不显式禁止，
+// 模型容易滑向写实插画，与白板手绘的观感冲突。
+const styleAnchorBase = "whiteboard doodle comic strip, black ink hand-drawn sketch on plain white background, " +
+	"thin outline, simple cartoon shapes, "
+
+const (
+	styleAnchorMono  = styleAnchorBase + "no shading, no color, clean minimal board illustration"
+	styleAnchorColor = styleAnchorBase + "soft flat pastel color fills on key objects only, " +
+		"limited palette, no gradients, no shading, clean minimal board illustration"
+)
+
+// StyleAnchor 返回该风格档的锚点。未知取值退回黑白，宁可保守也不要跑偏。
+func StyleAnchor(style string) string {
+	if style == model.StyleColor {
+		return styleAnchorColor
+	}
+	return styleAnchorMono
+}
 
 const negative = "no text, no words, no letters, no watermark"
 
@@ -45,7 +64,7 @@ func (f *Fake) GenerateStoryboard(ctx context.Context, in Input) (*model.Storybo
 		Version: 1, Title: titleOf(in),
 		DurationTargetS: dur,
 		AspectRatio:     orDefault(in.AspectRatio, model.AspectLandscape),
-		Style:           orDefault(in.Style, model.StyleMono),
+		Style:           orDefault(in.Style, model.DefaultStyle),
 		Characters:      []model.Character{sun},
 	}
 	for i := 0; i < panels; i++ {
@@ -60,7 +79,7 @@ func (f *Fake) GenerateStoryboard(ctx context.Context, in Input) (*model.Storybo
 			PanelID: id, Scene: fmt.Sprintf("场景 %d", i+1),
 			SceneDescCN: fmt.Sprintf("第 %d 格的中文画面描述，供人审阅。", i+1),
 			// 风格锚点在前、角色形象逐字复用、否定串在后——与真实编剧的约束一致
-			VisualPromptEN: styleAnchor + ", " + sun.AppearanceEN + ", " + negative,
+			VisualPromptEN: StyleAnchor(in.Style) + ", " + sun.AppearanceEN + ", " + negative,
 			NegativePrompt: negative,
 			Lines:          lines,
 		})

@@ -104,7 +104,9 @@ func (s *StoryService) Create(projectID string, in CreateStoryIn) (*StoryView, e
 		Version: 1, Title: st.Title,
 		DurationTargetS: orDefault(in.DurationS, 60),
 		AspectRatio:     orDefaultStr(in.AspectRatio, model.AspectLandscape),
-		Style:           orDefaultStr(in.Style, model.StyleMono),
+		// 默认淡彩：白板漫画的可读性靠线稿，少量平涂色能分出主体与背景，
+		// 观感明显好于纯黑白；要纯线稿在基本信息里切回即可
+		Style: orDefaultStr(in.Style, model.DefaultStyle),
 	}
 	if err := s.deps.Store.SaveStory(st); err != nil {
 		return nil, err

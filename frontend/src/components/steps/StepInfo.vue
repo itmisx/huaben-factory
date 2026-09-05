@@ -6,7 +6,7 @@ import { attempt, toast, refreshProject } from '../../lib/store'
 import { story, reload } from '../../lib/workbench'
 
 const form = ref<UpdateStoryIn>({
-  title: '', topic: '', script: '', durationS: 60, aspectRatio: '16:9', style: 'whiteboard_bw',
+  title: '', topic: '', script: '', durationS: 60, aspectRatio: '16:9', style: 'whiteboard_color',
 })
 const busy = ref(false)
 const invalidated = ref<string[]>([])
@@ -17,7 +17,7 @@ watch(story, (s) => {
     title: s.title, topic: s.topic, script: s.script,
     durationS: s.storyboard?.duration_target_s ?? 60,
     aspectRatio: s.storyboard?.aspect_ratio ?? '16:9',
-    style: s.storyboard?.style ?? 'whiteboard_bw',
+    style: s.storyboard?.style ?? 'whiteboard_color',
   }
 }, { immediate: true })
 
@@ -73,8 +73,8 @@ async function save() {
         <label class="field">
           <span>画风</span>
           <select v-model="form.style" :disabled="story.running">
-            <option value="whiteboard_bw">白板黑白</option>
             <option value="whiteboard_color">白板淡彩</option>
+            <option value="whiteboard_bw">白板黑白</option>
           </select>
         </label>
       </div>
