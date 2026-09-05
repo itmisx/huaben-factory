@@ -20,6 +20,9 @@ type Info struct {
 	FfprobePath string   `json:"ffprobePath"`
 	Version     string   `json:"version"`
 	Encoders    []string `json:"encoders"`
+	// VideoEncoder 是本机实际会用的视频编码器，由 PickVideoEncoder 选出。
+	// 前端拿不到 Go 方法，而「用哪个编码器」正是排查成片问题时最该看的一条。
+	VideoEncoder string `json:"videoEncoder"`
 	Source      string   `json:"source"` // configured | path | wellknown
 	Hint        string   `json:"hint"`   // 未找到时给前端展示的引导
 }
@@ -86,6 +89,7 @@ func Detect(ctx context.Context, ffmpegPath string) Info {
 	info.Found = true
 	info.Version = parseVersion(run(ctx, mp, "-version"))
 	info.Encoders = parseEncoders(run(ctx, mp, "-hide_banner", "-encoders"))
+	info.VideoEncoder = info.PickVideoEncoder()
 	return info
 }
 
@@ -135,9 +139,15 @@ func parseEncoders(s string) []string {
 	var out []string
 	for _, ln := range strings.Split(s, "\n") {
 		f := strings.Fields(ln)
-		if len(f) >= 2 && len(f[0]) == 6 && strings.ContainsAny(f[0], "VAS") {
-			out = append(out, f[1])
+		if len(f) < 2 || len(f[0]) != 6 || !strings.ContainsAny(f[0], "VAS") {
+			continue
 		}
+		// 表头的图例行长得和编码器行一模一样（" V..... = Video"），
+		// 只有名字位是 "="。不排掉的话列表开头会凭空多出四个 "=" 编码器。
+		if f[1] == "=" {
+			continue
+		}
+		out = append(out, f[1])
 	}
 	return out
 }

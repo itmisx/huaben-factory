@@ -43,12 +43,35 @@ func TestParseEncoders(t *testing.T) {
  A....D aac                  AAC (Advanced Audio Coding)
 `
 	got := parseEncoders(out)
-	want := map[string]bool{"libx264": true, "h264_videotoolbox": true, "aac": true}
-	for _, g := range got {
-		delete(want, g)
+	want := []string{"libx264", "h264_videotoolbox", "aac"}
+	// 逐项比对而非「包含即可」：原先只断言想要的都在，
+	// 于是表头图例行被当成一个名叫 "=" 的编码器混进来也照样通过。
+	if len(got) != len(want) {
+		t.Fatalf("解析结果 = %v，期望恰好 %v", got, want)
 	}
-	if len(want) > 0 {
-		t.Errorf("漏掉了编码器 %v，实际解析出 %v", want, got)
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("第 %d 项 = %q，期望 %q（完整结果 %v）", i, got[i], want[i], got)
+		}
+	}
+}
+
+// 回归：`ffmpeg -encoders` 的表头图例（" V..... = Video"）与编码器行同形，
+// 名字位是 "="。漏掉这一层过滤，列表开头就会多出几个 "=" 编码器，
+// 「关于」页把编码器摊开展示时一眼就能看到。
+func TestParseEncoders_不把表头图例当编码器(t *testing.T) {
+	out := ` Encoders:
+ V..... = Video
+ A..... = Audio
+ S..... = Subtitle
+ .F.... = Frame-level multithreading
+ ------
+ V....D libx264              libx264 H.264 / AVC
+`
+	for _, g := range parseEncoders(out) {
+		if g == "=" {
+			t.Fatalf("表头图例被当成了编码器：%v", parseEncoders(out))
+		}
 	}
 }
 
