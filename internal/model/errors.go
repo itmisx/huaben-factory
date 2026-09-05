@@ -49,8 +49,19 @@ func Errf(code, format string, args ...any) *AppError {
 }
 
 // Wrap 在保留底层错误的同时附加错误码。
+//
+// 底层错误同时写进 Detail["cause"]：cause 字段本身不导出，序列化给前端时会丢，
+// 于是用户永远只看到「写入 story.json 失败」这类概括，真正的 Access is denied
+// 从未到达界面——Windows 上那个偶发的保存失败因此一直说不清成因。
+//
+// 这样做的前提是错误串里不含凭据。四个 Provider 的密钥都只出现在 Authorization
+// 请求头里，不进 URL，因此 *url.Error 的字符串是安全的。新增 Provider 时须守住这一条。
 func Wrap(err error, code, format string, args ...any) *AppError {
-	return &AppError{Code: code, Message: fmt.Sprintf(format, args...), cause: err}
+	e := &AppError{Code: code, Message: fmt.Sprintf(format, args...), cause: err}
+	if err != nil {
+		e.With("cause", err.Error())
+	}
+	return e
 }
 
 // With 附加结构化细节，便于错误面板展示与排查。

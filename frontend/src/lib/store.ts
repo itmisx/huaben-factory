@@ -116,7 +116,12 @@ export function toastError(e: unknown) {
 export function errText(e: unknown): string {
   if (e && typeof e === 'object') {
     const o = e as Record<string, unknown>
-    if (typeof o.message === 'string' && o.message) return o.message
+    if (typeof o.message === 'string' && o.message) {
+      // 附上底层原因。概括性的 message 说不清问题——「写入 story.json 失败」
+      // 与「写入 story.json 失败（… Access is denied.）」的排查成本差一个量级。
+      const cause = (o.detail as Record<string, unknown> | undefined)?.cause
+      return typeof cause === 'string' && cause ? `${o.message}（${cause}）` : o.message
+    }
   }
   return String(e)
 }
