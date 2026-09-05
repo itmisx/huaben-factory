@@ -7,7 +7,6 @@ import (
 	"image/jpeg"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -195,9 +194,7 @@ func (f *FFmpeg) Compose(ctx context.Context, req Request, onProgress Progress) 
 		"-c:v", f.Encoder, "-pix_fmt", "yuv420p", "-r", strconv.Itoa(req.FPS),
 		"-movflags", "+faststart", out)
 
-	cmd := exec.CommandContext(ctx, f.Bin, args...)
-	proc.Hide(cmd)
-	configureProcGroup(cmd) // Windows 上需按进程组终止，否则 ffmpeg 会残留
+	cmd := proc.CommandContext(ctx, f.Bin, args...)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, err
@@ -275,10 +272,9 @@ func ExtractPoster(ctx context.Context, bin, video, out string) error {
 // -ss 放在 -i 之前走的是快速定位，对靠近片头的几个候选足够；-frames:v 1
 // 只解一帧，十几毫秒的事，不值得为它加进度回调。
 func grabFrame(ctx context.Context, bin, video, out, ss string) error {
-	cmd := exec.CommandContext(ctx, bin,
+	cmd := proc.CommandContext(ctx, bin,
 		"-y", "-hide_banner", "-loglevel", "error",
 		"-ss", ss, "-i", video, "-frames:v", "1", "-q:v", "3", out)
-	proc.Hide(cmd)
 	if err := cmd.Run(); err != nil {
 		return err
 	}

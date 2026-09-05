@@ -5,7 +5,6 @@ package ffbin
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -65,7 +64,7 @@ func find(base, configured string) (path, source string) {
 			return configured, "configured"
 		}
 	}
-	if p, err := exec.LookPath(base); err == nil {
+	if p, err := proc.LookPath(base); err == nil {
 		return p, "path"
 	}
 	for _, dir := range wellKnownDirs() {
@@ -106,8 +105,7 @@ func probeSibling(ffmpegPath string) string {
 func run(ctx context.Context, bin string, args ...string) string {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, args...)
-	proc.Hide(cmd)
+	cmd := proc.CommandContext(ctx, bin, args...)
 	out, err := cmd.Output()
 	if err != nil {
 		return ""

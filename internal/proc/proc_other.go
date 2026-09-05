@@ -4,5 +4,5 @@ package proc
 
 import "os/exec"
 
-// 非 Windows 上没有「控制台窗口」这回事，什么都不用做。
-func hide(*exec.Cmd) {}
+// 类 Unix 下既没有「控制台窗口」这回事，CommandContext 的 Kill 也足以收尾。
+func configure(*exec.Cmd) {}

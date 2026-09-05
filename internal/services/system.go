@@ -3,7 +3,6 @@ package services
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 
@@ -74,17 +73,16 @@ func (s *SystemService) RevealInFolder(path string) error {
 	if _, err := os.Stat(path); err != nil {
 		return model.Errf(model.CodeNotFound, "路径不存在：%s", path)
 	}
-	var cmd *exec.Cmd
+	var cmd *proc.Cmd
 	switch runtime.GOOS {
 	case "darwin":
-		cmd = exec.Command("open", "-R", path)
+		cmd = proc.Command("open", "-R", path)
 	case "windows":
 		// explorer 的 /select 语法要求逗号后紧跟路径，中间不能有空格
-		cmd = exec.Command("explorer", "/select,"+path)
+		cmd = proc.Command("explorer", "/select,"+path)
 	default:
-		cmd = exec.Command("xdg-open", path)
+		cmd = proc.Command("xdg-open", path)
 	}
-	proc.Hide(cmd)
 	if err := cmd.Start(); err != nil {
 		return model.Wrap(err, model.CodeInternal, "无法打开文件管理器")
 	}

@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -133,10 +132,9 @@ func WriteCaptions(dir string, sb *model.Storyboard) error {
 func ProbeDuration(ctx context.Context, ffprobe, path string) (float64, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, ffprobe,
+	cmd := proc.CommandContext(ctx, ffprobe,
 		"-v", "error", "-show_entries", "format=duration",
 		"-of", "default=noprint_wrappers=1:nokey=1", path)
-	proc.Hide(cmd)
 	out, err := cmd.Output()
 	if err != nil {
 		return 0, model.Wrap(err, model.CodeFfmpegFailed, "ffprobe 读取时长失败")

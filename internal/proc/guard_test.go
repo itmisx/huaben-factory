@@ -1,62 +1,48 @@
 package proc_test
 
 import (
-	"go/ast"
 	"go/parser"
 	"go/token"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
 
-// 凡是起子进程的函数，都必须调用 proc.Hide。
+// internal/ 下除 proc 包本身外，禁止直接 import "os/exec"。
 //
-// 这条规则在 macOS 上验证不了——控制台窗口是 Windows 独有的现象，漏掉一处，
-// 本机跑一万遍也看不出异常，只有 Windows 用户会看到黑框一闪。所以用一条
-// 结构性测试把它钉住：日后谁新写一个 exec.Command 忘了 Hide，这里就会红。
-func TestExec调用必须先隐藏控制台(t *testing.T) {
-	root := filepath.Join("..", "..", "internal")
+// 为什么要用一条测试来守：起子进程时必须设的两件事（隐藏控制台窗口、独立进程组）
+// 都写在同一个 SysProcAttr 指针上，谁后写谁把前面的整体覆盖掉。曾经就是
+// composer 里 configureProcGroup 整体赋值，把隐藏标志一并抹掉，合成时 ffmpeg
+// 照样弹控制台。
+//
+// 而这类错误在 macOS 上**验证不出来**——控制台窗口是 Windows 独有现象，本机跑
+// 一万遍也毫无异常。所以只能在源码结构上堵死：不给第二个地方碰 exec 的机会。
+func TestInternal下只有proc包能直接用osexec(t *testing.T) {
+	const allowed = "internal/proc"
 	fset := token.NewFileSet()
 
 	var offenders []string
-	err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
+	err := filepath.Walk("../..", func(path string, info os.FileInfo, err error) error {
 		if err != nil || info.IsDir() || !strings.HasSuffix(path, ".go") {
 			return err
 		}
-		if strings.HasSuffix(path, "_test.go") {
+		rel := filepath.ToSlash(path)
+		// 只管 internal/：cmd/ 下是控制台程序，弹不弹窗都无所谓
+		if !strings.Contains(rel, "/internal/") && !strings.HasPrefix(rel, "../../internal/") {
 			return nil
 		}
-		f, perr := parser.ParseFile(fset, path, nil, 0)
+		if strings.Contains(rel, allowed) || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		f, perr := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
 		if perr != nil {
 			t.Fatalf("解析 %s 失败：%v", path, perr)
 		}
-		for _, decl := range f.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Body == nil {
-				continue
-			}
-			var spawns, hides bool
-			ast.Inspect(fn.Body, func(n ast.Node) bool {
-				sel, ok := n.(*ast.SelectorExpr)
-				if !ok {
-					return true
-				}
-				pkg, ok := sel.X.(*ast.Ident)
-				if !ok {
-					return true
-				}
-				switch {
-				case pkg.Name == "exec" && strings.HasPrefix(sel.Sel.Name, "Command"):
-					spawns = true
-				case pkg.Name == "proc" && sel.Sel.Name == "Hide":
-					hides = true
-				}
-				return true
-			})
-			if spawns && !hides {
-				offenders = append(offenders,
-					fset.Position(fn.Pos()).String()+" "+fn.Name.Name)
+		for _, im := range f.Imports {
+			if p, _ := strconv.Unquote(im.Path.Value); p == "os/exec" {
+				offenders = append(offenders, fset.Position(im.Pos()).String())
 			}
 		}
 		return nil
@@ -65,6 +51,7 @@ func TestExec调用必须先隐藏控制台(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, o := range offenders {
-		t.Errorf("%s 起了子进程但没调用 proc.Hide —— Windows 上会闪控制台窗口", o)
+		t.Errorf("%s 直接 import 了 os/exec —— 请改用 internal/proc，"+
+			"否则 SysProcAttr 会被覆盖，Windows 上弹控制台窗口且 ffmpeg 可能残留", o)
 	}
 }
