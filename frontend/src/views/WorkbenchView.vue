@@ -52,7 +52,22 @@ function numTone(i: number): string {
   return reachable(i + 1) ? '' : 'dis'
 }
 
-const running = computed(() => story.value?.running ?? false)
+/**
+ * 是否有运行在途。
+ *
+ * 不能只看 story.running：那是服务端算好的派生字段，只在 reload() 时刷新，
+ * 而 reload() 要等某个阶段跑完才触发——第一个阶段是剧本分镜，要 30–130 秒。
+ * 于是点了「运行到成片」后按钮纹丝不动，基本信息页又没有逐项进度可看，
+ * 头两分钟界面完全静止，看着就像没反应。
+ * 阶段事件其实毫秒级就到了，直接从阶段表推导即可。
+ */
+const running = computed(() =>
+  (story.value?.running ?? false) ||
+  Object.values(stages.value).some((st) => st === 'running'))
+
+/** 当前正在跑的阶段名，供非流水线页面也能看到进度。 */
+const runningStage = computed(() =>
+  STAGE_ORDER.find((n) => stages.value[n] === 'running') ?? '')
 
 async function run(toEnd: boolean) {
   const s = story.value
@@ -127,6 +142,11 @@ async function cancel() {
           {{ Math.round(composeProgress * 100) }}%
         </span>
         <span v-if="lastError" class="err-text">{{ lastError }}</span>
+      </template>
+      <template v-else-if="runningStage">
+        <StatusDot tone="run" />
+        <b>{{ STAGE_LABEL[runningStage] }}</b>
+        <span class="state">进行中</span>
       </template>
       <span v-else class="note">基本信息不是流水线阶段，改动保存后即生效</span>
     </footer>
