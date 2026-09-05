@@ -2,10 +2,11 @@
 // 且桌面端没有 URL 可分享，路由带来的收益基本为零。
 import { reactive, ref } from 'vue'
 import { Events } from '@wailsio/runtime'
-import { ProjectService, SystemService } from '../../bindings/huaben-factory/internal/services'
+import { ConfigService, ProjectService, SystemService } from '../../bindings/huaben-factory/internal/services'
 import type { ProjectView } from '../../bindings/huaben-factory/internal/services/models'
 import type { AppInfo } from '../../bindings/huaben-factory/internal/services/models'
 import type { Info as FfmpegInfo } from '../../bindings/huaben-factory/internal/ffbin/models'
+import type { StoryDefaults } from '../../bindings/huaben-factory/internal/config/models'
 import type { StoryStatus } from '../../bindings/huaben-factory/internal/model/models'
 
 export type View = 'projects' | 'stories' | 'workbench' | 'settings'
@@ -19,6 +20,18 @@ export const nav = reactive({
 export const projects = ref<ProjectView[]>([])
 export const ffmpeg = ref<FfmpegInfo | null>(null)
 export const appInfo = ref<AppInfo | null>(null)
+
+// 新建故事的预置参数，来自设置页「基础」组。
+// 表单不再写死初值——写死的话，用户在设置里改了画幅，新建对话框还是显示旧的。
+export const storyDefaults = ref<StoryDefaults>({
+  aspectRatio: '16:9', style: 'whiteboard_color', durationS: 60,
+})
+
+/** 设置页保存后调用，让新建对话框立刻用上新默认值。 */
+export async function refreshStoryDefaults() {
+  const d = await attempt(() => ConfigService.StoryDefaults())
+  if (d) storyDefaults.value = d
+}
 export const expanded = reactive<Record<string, boolean>>({})
 
 export function project(id: string): ProjectView | undefined {
@@ -181,6 +194,7 @@ export async function bootstrap() {
   ffmpeg.value = await SystemService.FfmpegStatus()
   appInfo.value = await SystemService.AppInfo()
   markPlatform(appInfo.value?.os ?? '')
+  await refreshStoryDefaults()
 
   // 后端的一次性告警（如状态落盘失败）。Bus.Toast 一直存在但从无订阅者，
   // 这是它的第一个消费者。

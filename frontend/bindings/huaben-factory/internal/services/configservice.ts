@@ -15,6 +15,9 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as config$0 from "../config/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as orchestr$0 from "../orchestr/models.js";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -34,6 +37,16 @@ export function Load(): $CancellablePromise<$models.SettingsView> {
  */
 export function Save(kv: { [_ in string]?: string } | null): $CancellablePromise<orchestr$0.Ready> {
     return $Call.ByID(1674088490, kv);
+}
+
+/**
+ * StoryDefaults 供新建故事表单预填。
+ * 
+ * 单独开一个方法而不是让前端从 Load() 里挑：Load 返回整张表单元数据加全部取值，
+ * 新建故事对话框只需要三个字段，没必要为此拉一遍设置页的全部内容。
+ */
+export function StoryDefaults(): $CancellablePromise<config$0.StoryDefaults> {
+    return $Call.ByID(3128814534);
 }
 
 /**

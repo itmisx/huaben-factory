@@ -6,7 +6,7 @@ import type { SettingsView, TestResult } from '../../bindings/huaben-factory/int
 import type { Field } from '../../bindings/huaben-factory/internal/config/models'
 import type { Ready } from '../../bindings/huaben-factory/internal/orchestr/models'
 import type { Tone } from '../lib/format'
-import { attempt, ffmpeg, appInfo, toast } from '../lib/store'
+import { attempt, ffmpeg, appInfo, toast, refreshStoryDefaults } from '../lib/store'
 
 // 表单结构完全由后端的字段元数据驱动：前后端两处维护同一份表单必然漂移。
 const view = ref<SettingsView | null>(null)
@@ -103,6 +103,8 @@ async function save() {
   if (!r) return
   toast('已保存，即时生效', 'ok')
   results.value = {}
+  // 「基础」组改了画幅画风时长，新建对话框要立刻用上，不能等下次启动
+  await refreshStoryDefaults()
   await load()
 }
 
@@ -226,7 +228,9 @@ onMounted(load)
               <span>{{ f.label }}</span>
 
               <select v-if="f.type === 'select'" v-model="draft[f.key]">
-                <option v-for="o in f.options ?? []" :key="o" :value="o">{{ o }}</option>
+                <option v-for="(o, i) in f.options ?? []" :key="o" :value="o">
+                  {{ f.optionLabels?.[i] || o }}
+                </option>
               </select>
 
               <input

@@ -15,8 +15,27 @@ export interface Field {
      */
     "type": string;
     "options"?: string[] | null;
+
+    /**
+     * OptionLabels 是 Options 的显示名，按下标一一对应，可为空（空则直接显示取值）。
+     * 像 whiteboard_color 这种取值，故事表单里一直显示「白板淡彩」，
+     * 设置页却露出原始串，同一个东西两种说法。
+     */
+    "optionLabels"?: string[] | null;
     "help"?: string;
     "min"?: number;
     "max"?: number;
     "showWhen"?: { [_ in string]?: string[] | null } | null;
+}
+
+/**
+ * StoryDefaults 是新建故事时的预置参数。
+ * 
+ * 收成一个结构体是为了只有一处真相：这些默认值曾经散在两个前端表单、服务层
+ * 与编剧 Provider 四个地方，改一处而漏掉另一处时，界面显示的与实际存下的会不一致。
+ */
+export interface StoryDefaults {
+    "aspectRatio": string;
+    "style": string;
+    "durationS": number;
 }

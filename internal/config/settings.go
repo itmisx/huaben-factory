@@ -14,8 +14,14 @@ import (
 
 // 配置键。集中定义避免各处硬编码字符串。
 const (
-	KeyTextBackend       = "text_backend"
-	KeyDeepSeekModel     = "deepseek_model"
+	KeyTextBackend   = "text_backend"
+	KeyDeepSeekModel = "deepseek_model"
+	// 新故事的默认参数。放在配置里而不是写死：画幅、画风、时长是一整个剧集
+	// 通常保持一致的东西，每新建一话都重选一遍纯属重复劳动。
+	KeyDefaultAspect    = "default_aspect_ratio"
+	KeyDefaultStyle     = "default_style"
+	KeyDefaultDurationS = "default_duration_s"
+
 	KeyDeepSeekBaseURL   = "deepseek_base_url"
 	KeyDeepSeekTimeoutS  = "deepseek_timeout_s"
 	KeyDeepSeekMaxTokens = "deepseek_max_tokens"
@@ -63,20 +69,37 @@ const (
 // Field 是配置项的元数据，前端据此动态渲染表单，
 // 避免前后端两处维护同一份表单结构。
 type Field struct {
-	Key      string              `json:"key"`
-	Group    string              `json:"group"`
-	Label    string              `json:"label"`
-	Type     string              `json:"type"` // str | int | select | secret
-	Options  []string            `json:"options,omitempty"`
-	Help     string              `json:"help,omitempty"`
-	Min      int                 `json:"min,omitempty"`
-	Max      int                 `json:"max,omitempty"`
-	ShowWhen map[string][]string `json:"showWhen,omitempty"`
+	Key     string   `json:"key"`
+	Group   string   `json:"group"`
+	Label   string   `json:"label"`
+	Type    string   `json:"type"` // str | int | select | secret
+	Options []string `json:"options,omitempty"`
+	// OptionLabels 是 Options 的显示名，按下标一一对应，可为空（空则直接显示取值）。
+	// 像 whiteboard_color 这种取值，故事表单里一直显示「白板淡彩」，
+	// 设置页却露出原始串，同一个东西两种说法。
+	OptionLabels []string            `json:"optionLabels,omitempty"`
+	Help         string              `json:"help,omitempty"`
+	Min          int                 `json:"min,omitempty"`
+	Max          int                 `json:"max,omitempty"`
+	ShowWhen     map[string][]string `json:"showWhen,omitempty"`
 }
 
 // Fields 是全部可配项。分组与设计稿的设置页 Tab 对应。
 func Fields() []Field {
 	return []Field{
+		// ── 基础：新建故事时的默认值 ──
+		{Key: KeyDefaultAspect, Group: "基础", Label: "默认画幅", Type: "select",
+			Options:      []string{model.AspectLandscape, model.AspectPortrait},
+			OptionLabels: []string{"16:9 横屏", "9:16 竖屏"},
+			Help:         "新建故事时预选的画幅。改动只影响此后新建的故事，不动已有的"},
+		{Key: KeyDefaultStyle, Group: "基础", Label: "默认画风", Type: "select",
+			Options:      []string{model.StyleColor, model.StyleMono},
+			OptionLabels: []string{"白板淡彩", "白板黑白"},
+			Help:         "淡彩给关键物体平涂少量颜色，主体与背景更分得开；黑白是纯线稿"},
+		{Key: KeyDefaultDurationS, Group: "基础", Label: "默认目标时长（秒）", Type: "int",
+			Min: model.MinDurationS, Max: model.MaxDurationS,
+			Help: "格数 = 时长 ÷ 6，全部格子在一次调用里产出，所以上限不高"},
+
 		// ── 文本 ──
 		{Key: KeyTextBackend, Group: "文本", Label: "文本后端", Type: "select",
 			Options: []string{"deepseek", "fake"},
@@ -176,6 +199,9 @@ func Fields() []Field {
 
 func defaults() map[string]string {
 	return map[string]string{
+		KeyDefaultAspect: model.AspectLandscape, KeyDefaultStyle: model.DefaultStyle,
+		KeyDefaultDurationS: "60",
+
 		KeyTextBackend: "deepseek", KeyDeepSeekModel: "deepseek-v4-flash",
 		KeyDeepSeekBaseURL: "https://api.deepseek.com", KeyDeepSeekTimeoutS: "180", KeyDeepSeekMaxTokens: "0",
 		KeyPromptLang: model.DefaultPromptLang,
@@ -336,4 +362,34 @@ func (s *Settings) Override(kv map[string]string) {
 	for k, v := range kv {
 		s.values[k] = v
 	}
+}
+
+// StoryDefaults 是新建故事时的预置参数。
+//
+// 收成一个结构体是为了只有一处真相：这些默认值曾经散在两个前端表单、服务层
+// 与编剧 Provider 四个地方，改一处而漏掉另一处时，界面显示的与实际存下的会不一致。
+type StoryDefaults struct {
+	AspectRatio string `json:"aspectRatio"`
+	Style       string `json:"style"`
+	DurationS   int    `json:"durationS"`
+}
+
+// StoryDefaults 读取当前配置里的新故事默认值。
+func (s *Settings) StoryDefaults() StoryDefaults {
+	d := StoryDefaults{
+		AspectRatio: s.Get(KeyDefaultAspect),
+		Style:       s.Get(KeyDefaultStyle),
+		DurationS:   s.Int(KeyDefaultDurationS, 60),
+	}
+	// 配置被手工改坏时不能把非法值一路带进故事，退回内置默认
+	if d.AspectRatio != model.AspectLandscape && d.AspectRatio != model.AspectPortrait {
+		d.AspectRatio = model.AspectLandscape
+	}
+	if d.Style != model.StyleColor && d.Style != model.StyleMono {
+		d.Style = model.DefaultStyle
+	}
+	if d.DurationS < model.MinDurationS || d.DurationS > model.MaxDurationS {
+		d.DurationS = 60
+	}
+	return d
 }

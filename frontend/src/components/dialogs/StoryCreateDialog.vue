@@ -3,12 +3,15 @@ import { computed, ref } from 'vue'
 import Modal from '../Modal.vue'
 import { StoryService } from '../../../bindings/huaben-factory/internal/services'
 import type { CreateStoryIn } from '../../../bindings/huaben-factory/internal/services/models'
-import { attempt, refreshProject, goWorkbench } from '../../lib/store'
+import { attempt, refreshProject, goWorkbench, storyDefaults } from '../../lib/store'
 import { dialog, closeDialog } from '../../lib/dialogs'
 
+// 画幅、画风、时长取设置页「基础」组的默认值，不再写死
 const form = ref<CreateStoryIn>({
   title: '', topic: '', script: '',
-  durationS: 60, aspectRatio: '16:9', style: 'whiteboard_color',
+  durationS: storyDefaults.value.durationS,
+  aspectRatio: storyDefaults.value.aspectRatio,
+  style: storyDefaults.value.style,
 })
 const busy = ref(false)
 

@@ -114,14 +114,15 @@ func (s *StoryService) Create(projectID string, in CreateStoryIn) (*StoryView, e
 	if err != nil {
 		return nil, err
 	}
+	// 未指定的参数取配置里的「基础」默认值，而不是写死的常量——
+	// 一个剧集的画幅画风通常整季一致，不该每新建一话都重选。
+	def := s.deps.Cfg.StoryDefaults()
 	// 参数暂存于一个空 storyboard 骨架，编剧阶段会填充其余部分
 	st.Storyboard = &model.Storyboard{
 		Version: 1, Title: st.Title,
-		DurationTargetS: orDefault(in.DurationS, 60),
-		AspectRatio:     orDefaultStr(in.AspectRatio, model.AspectLandscape),
-		// 默认淡彩：白板漫画的可读性靠线稿，少量平涂色能分出主体与背景，
-		// 观感明显好于纯黑白；要纯线稿在基本信息里切回即可
-		Style: orDefaultStr(in.Style, model.DefaultStyle),
+		DurationTargetS: orDefault(in.DurationS, def.DurationS),
+		AspectRatio:     orDefaultStr(in.AspectRatio, def.AspectRatio),
+		Style:           orDefaultStr(in.Style, def.Style),
 	}
 	if err := s.deps.Store.SaveStory(st); err != nil {
 		return nil, err

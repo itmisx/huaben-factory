@@ -44,6 +44,14 @@ func (s *ConfigService) Load() SettingsView {
 	}
 }
 
+// StoryDefaults 供新建故事表单预填。
+//
+// 单独开一个方法而不是让前端从 Load() 里挑：Load 返回整张表单元数据加全部取值，
+// 新建故事对话框只需要三个字段，没必要为此拉一遍设置页的全部内容。
+func (s *ConfigService) StoryDefaults() config.StoryDefaults {
+	return s.deps.Cfg.StoryDefaults()
+}
+
 // Save 写入配置并热替换 Provider 组，返回新的可用性。
 func (s *ConfigService) Save(kv map[string]string) (orchestr.Ready, error) {
 	// 取旧值要赶在 Set 之前
