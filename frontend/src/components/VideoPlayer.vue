@@ -4,7 +4,7 @@
 // 原生控件在 macOS 由 WKWebView 绘制、在 Windows 由 WebView2 绘制，两边的
 // 布局与配色都不一样，也不受设计令牌约束——音量键跑到右上角就是这么来的。
 // 自绘换来两平台一致，代价是这一百来行。
-import { computed, onUnmounted, ref } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 
 defineProps<{ src: string }>()
 
@@ -15,6 +15,7 @@ const dur = ref(0)
 const volume = ref(1)
 const muted = ref(false)
 const dragging = ref(false)
+const zoomed = ref(false)
 
 const pct = computed(() => (dur.value > 0 ? (cur.value / dur.value) * 100 : 0))
 
@@ -77,9 +78,26 @@ function toggleMute() {
   }
 }
 
-function fullscreen() {
-  void el.value?.requestFullscreen?.()
+/**
+ * 应用内放大，而非 Fullscreen API。
+ *
+ * 原生全屏依赖 WebView 是否开了 element fullscreen：macOS 的 WKWebView 默认
+ * 并不保证开启，Windows 的 WebView2 行为又不同；而 requestFullscreen 失败是
+ * 一个 rejected promise，先前直接 void 掉，于是「点了没反应且没有报错」。
+ * 改为铺满应用窗口的覆盖层：两平台行为一致，也不依赖任何 WebView 能力。
+ */
+function toggleZoom() {
+  zoomed.value = !zoomed.value
 }
+
+function onKey(e: KeyboardEvent) {
+  if (e.key === 'Escape') zoomed.value = false
+}
+
+watch(zoomed, (on) => {
+  if (on) window.addEventListener('keydown', onKey, true)
+  else window.removeEventListener('keydown', onKey, true)
+})
 
 function onTime() {
   if (!dragging.value && el.value) cur.value = el.value.currentTime
@@ -88,11 +106,14 @@ function onMeta() {
   if (el.value) dur.value = el.value.duration
 }
 
-onUnmounted(() => el.value?.pause())
+onUnmounted(() => {
+  el.value?.pause()
+  window.removeEventListener('keydown', onKey, true)
+})
 </script>
 
 <template>
-  <div class="player">
+  <div class="player" :class="{ zoomed }">
     <video
       ref="el" :src="src" preload="metadata"
       @click="toggle"
@@ -132,10 +153,16 @@ onUnmounted(() => el.value?.pause())
         :value="muted ? 0 : volume" @input="onVolume"
       />
 
-      <button class="icon" title="全屏" @click="fullscreen">
+      <button class="icon" :title="zoomed ? '还原（Esc）' : '放大'" @click="toggleZoom">
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-          <path d="M2 6V2.6h3.4M14 6V2.6h-3.4M2 10v3.4h3.4M14 10v3.4h-3.4"
-                fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+          <path
+            v-if="!zoomed" d="M2 6V2.6h3.4M14 6V2.6h-3.4M2 10v3.4h3.4M14 10v3.4h-3.4"
+            fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"
+          />
+          <path
+            v-else d="M5.6 2.6V6H2.2M10.4 2.6V6h3.4M5.6 13.4V10H2.2M10.4 13.4V10h3.4"
+            fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"
+          />
         </svg>
       </button>
     </div>
@@ -145,6 +172,14 @@ onUnmounted(() => el.value?.pause())
 <style scoped>
 .player { background: #000; }
 video { width: 100%; display: block; max-height: 52vh; cursor: pointer; }
+
+/* 放大态：铺满应用窗口。层级压在提示条（80）之下，运行失败的提示仍要看得见 */
+.player.zoomed {
+  position: fixed; inset: 0; z-index: 70;
+  display: flex; flex-direction: column;
+  background: #000;
+}
+.player.zoomed video { flex: 1; max-height: none; min-height: 0; object-fit: contain; }
 
 .bar {
   display: flex; align-items: center; gap: 10px;
