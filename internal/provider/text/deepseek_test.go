@@ -398,3 +398,29 @@ func TestDeepSeek_可本地修复的问题不触发重试(t *testing.T) {
 		t.Errorf("非法 speaker 未降级：%s", got.Panels[0].Lines[1].Speaker)
 	}
 }
+
+// 默认配置下必须完全不发送 max_tokens。
+//
+// 这个上限是「思考 + 正文」共用的，而思考消耗不可预测——任何固定值都是在赌，
+// 曾经的 8192 就是这么把一个 384K 输出上限的模型掐到 2% 的。
+// 这条守住「默认不限制」，防止日后又有人来加一个「合理的默认值」。
+func TestDeepSeek_默认不发送max_tokens(t *testing.T) {
+	fastBackoff(t)
+	in := testInput()
+	var body map[string]any
+	d, _ := srv(t, func(w http.ResponseWriter, r *http.Request, n int) {
+		raw, _ := io.ReadAll(r.Body)
+		json.Unmarshal(raw, &body)
+		io.WriteString(w, validBody(t, in))
+	})
+	// srv 用的就是生产默认（0）
+	if d.MaxTokens != 0 {
+		t.Fatalf("测试前提不成立：MaxTokens = %d，期望 0", d.MaxTokens)
+	}
+	if _, err := d.GenerateStoryboard(context.Background(), in); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := body["max_tokens"]; ok {
+		t.Errorf("请求体里出现了 max_tokens = %v，默认应当整个不发送", body["max_tokens"])
+	}
+}

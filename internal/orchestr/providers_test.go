@@ -188,3 +188,17 @@ func TestBuildProvidersWith_采信传入的探测结果(t *testing.T) {
 		t.Errorf("FfprobePath = %q，期望采信传入的 %q", p.FfprobePath, fake.FfprobePath)
 	}
 }
+
+// 默认配置装配出来的文本 Provider 必须不限输出上限。
+//
+// 这条守的是 settings.go 的默认值与 providers.go 的兜底值两处同时不被改回去。
+// 曾经默认是 8192，而 DeepSeek 的 max_tokens 是「思考 + 正文」共用的：
+// 正文只用了约 3000 token 也照样被判 finish_reason=length，因为预算被思考吃光了。
+func TestBuildProviders_默认不限输出上限(t *testing.T) {
+	cfg := newCfg(t, map[string]string{
+		config.SecretDeepSeekKey: "sk-test",
+	})
+	if got := cfg.Int(config.KeyDeepSeekMaxTokens, -1); got != 0 {
+		t.Errorf("默认 max_tokens = %d，期望 0（不限制）", got)
+	}
+}
