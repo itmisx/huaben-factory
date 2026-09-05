@@ -13,7 +13,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <template>
-  <div class="scrim" @click.self="emit('close')">
+  <!-- 遮罩不响应点击：这些表单里填着标题、简述、脚本，误点空白处就整份丢掉。
+       关闭一律走「取消」按钮（六个弹窗都有），要么按 Esc。 -->
+  <div class="scrim">
     <div class="dialog" :style="{ width: props.wide ? '720px' : '480px' }">
       <header>
         <h3>{{ title }}</h3>
