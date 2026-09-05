@@ -50,6 +50,46 @@
 | 外部依赖 | `ffmpeg` / `ffprobe`（用户自行安装：`brew install ffmpeg` / `winget install Gyan.FFmpeg`） |
 | API 凭据 | DeepSeek API Key + **火山方舟 API Key（生图与配音共用一份）** |
 
+## 构建与分发
+
+```bash
+make build              # 当前平台可执行文件 → bin/
+make package            # 当前平台分发件（macOS .app）
+make build-windows      # 在 macOS 上交叉编译 Windows x64 exe
+make package-windows    # 交叉编译并打成 NSIS 安装器
+```
+
+Windows 的两条在 macOS 上可直接跑：Wails v3 的 Windows 层是纯 Go（w32 syscall，
+不需要 CGO），走 `go build` 原生交叉编译，不必起 Docker；安装器由 `makensis`
+生成（`brew install makensis`），脚本自带 WebView2 引导。
+
+`ARCH=amd64` 已固化在 Makefile 里——`wails3` 默认跟随宿主架构，在 Apple Silicon
+上不带参数会悄悄产出 Windows ARM64 的包，能装但绝大多数用户跑不起来。
+
+> 交叉编译只保证链接通过。WebView2 初始化、路径分隔符、凭据从 macOS 钥匙串
+> 换成 wincred，这些真实行为在 macOS 上验证不了，发版前须在真 Windows 上跑一遍。
+
+### 分发件目前未签名
+
+签名任务已接好（`darwin:sign`、`darwin:sign:notarize`、`windows:sign`、
+`windows:sign:installer`），缺的是证书本身，两个平台都需要付费获取：
+
+| 平台 | 证书 | 大致成本 |
+|---|---|---|
+| macOS | Developer ID Application（Apple Developer Program，公证同一资格） | $99/年 |
+| Windows | Authenticode OV / EV。2023-06 起私钥须存于 FIPS 140-2 L2 硬件或云 HSM | OV $200–400/年（SmartScreen 需累积信誉）；EV $400–700/年（立即通过） |
+
+在此之前，**首次打开需要用户手动放行一次**，装完即可，后续正常：
+
+- **macOS**：双击提示「无法验证开发者」→ 打开「系统设置 → 隐私与安全性」，
+  在页面下方找到该应用，点「仍要打开」。
+  （macOS 15 起已移除「右键 → 打开」这条老路径，只能走系统设置。）
+- **Windows**：SmartScreen 弹出「已保护你的电脑」→ 点「更多信息」→「仍要运行」。
+
+自签名证书对分发没有意义：用户看到的警告一样甚至更糟，除非手动把根证书装进
+信任库。真要签，建议先签 macOS——Gatekeeper 的拦截更硬，$99 换来「双击就能开」；
+Windows 即便买了 OV，SmartScreen 仍要熬信誉期。
+
 ## 下一步
 
 按 PRD §9 里程碑推进：**M0 文档评审 → M1 骨架打通 → M2 在线能力 → M3 合成 → M4 体验 → M5 打包发布**。
