@@ -65,11 +65,12 @@ type LineEvent struct {
 }
 
 type ComposeEvent struct {
-	Type     string  `json:"type"`
-	StoryID  string  `json:"storyId"`
-	State    string  `json:"state"`
-	Progress float64 `json:"progress"` // 0–1，由 ffmpeg -progress 的 out_time_ms 换算
-	VideoURL string  `json:"videoUrl,omitempty"`
+	Type      string  `json:"type"`
+	StoryID   string  `json:"storyId"`
+	State     string  `json:"state"`
+	Progress  float64 `json:"progress"` // 0–1，由 ffmpeg -progress 的 out_time_ms 换算
+	VideoURL  string  `json:"videoUrl,omitempty"`
+	PosterURL string  `json:"posterUrl,omitempty"` // 成片首帧，供播放前占位
 }
 
 type ErrorEvent struct {

@@ -36,6 +36,12 @@ func BuildTimeline(sb *model.Storyboard) float64 {
 	for i := range sb.Panels {
 		p := &sb.Panels[i]
 		start := cursor
+		// 片头留白是**音频**的事——开口前先静一拍。画面必须从 0 秒就在，
+		// 否则成片开头是一段黑场（旧项目即如此，此处是有意的偏离）。
+		// 首格因此从 0 开始，把这段留白吸收进自己的时长里。
+		if i == 0 {
+			start = 0
+		}
 		p.ShowStartS = &start
 		for j := range p.Lines {
 			s := cursor

@@ -18,8 +18,10 @@ type Request struct {
 }
 
 type Result struct {
-	Path   string
-	Engine string
+	Path string
+	// PosterPath 是成片首帧的绝对路径，可能为空——抽帧失败不影响成片本身。
+	PosterPath string
+	Engine     string
 }
 
 // Progress 回调，0–1。

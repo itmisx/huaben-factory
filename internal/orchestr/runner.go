@@ -544,7 +544,14 @@ func (r *Runner) runCompose(ctx context.Context, st *model.Story, dir string) er
 			rel = r
 		}
 	}
-	r.bus.Compose(ComposeEvent{StoryID: st.StoryID, State: "done", Progress: 1, VideoURL: rel})
+	poster := ""
+	if res != nil && res.PosterPath != "" {
+		if pr, perr := filepath.Rel(dir, res.PosterPath); perr == nil {
+			poster = pr
+		}
+	}
+	r.bus.Compose(ComposeEvent{StoryID: st.StoryID, State: "done", Progress: 1,
+		VideoURL: rel, PosterURL: poster})
 	return nil
 }
 

@@ -6,7 +6,7 @@
 // 自绘换来两平台一致，代价是这一百来行。
 import { computed, onUnmounted, ref, watch } from 'vue'
 
-defineProps<{ src: string }>()
+const props = defineProps<{ src: string; poster?: string }>()
 
 const el = ref<HTMLVideoElement | null>(null)
 const playing = ref(false)
@@ -103,7 +103,19 @@ function onTime() {
   if (!dragging.value && el.value) cur.value = el.value.currentTime
 }
 function onMeta() {
-  if (el.value) dur.value = el.value.duration
+  const v = el.value
+  if (!v) return
+  dur.value = v.duration
+  // 没有封面时的兜底：<video> 在播放前是否绘制首帧，WKWebView 与 WebView2
+  // 各行其是，常常只是一块黑。轻推一下播放头可逼它解出一帧。
+  // 早于封面功能合成的成片走的正是这条路。
+  if (!props.poster && v.currentTime === 0) {
+    try {
+      v.currentTime = 0.001
+    } catch {
+      // 某些实现在 metadata 未就绪时会抛，忽略即可——最差不过是保持黑底
+    }
+  }
 }
 
 onUnmounted(() => {
@@ -115,7 +127,7 @@ onUnmounted(() => {
 <template>
   <div class="player" :class="{ zoomed }">
     <video
-      ref="el" :src="src" preload="metadata"
+      ref="el" :src="src" :poster="poster || undefined" preload="metadata"
       @click="toggle"
       @play="playing = true" @pause="playing = false"
       @timeupdate="onTime" @loadedmetadata="onMeta"

@@ -215,7 +215,31 @@ func (f *FFmpeg) Compose(ctx context.Context, req Request, onProgress Progress) 
 			tail(stderr.String(), 400))
 	}
 	onProgress(1)
-	return &Result{Path: out, Engine: "ffmpeg"}, nil
+	// 首帧封面：播放前 <video> 只是一块黑，WKWebView 与 WebView2 在这点上还
+	// 各不相同。抽一张真实首帧当 poster，比让平台各自决定要稳。
+	// 抽帧失败不算合成失败——成片已经在了，封面只是锦上添花。
+	poster := filepath.Join(req.Dir, "output", "poster.jpg")
+	if err := f.extractPoster(ctx, out, poster); err != nil {
+		poster = ""
+	}
+	return &Result{Path: out, PosterPath: poster, Engine: "ffmpeg"}, nil
+}
+
+// extractPoster 抽取成片的首帧。
+//
+// -ss 放在 -i 之前走的是快速定位，对首帧足够；-frames:v 1 只解一帧，
+// 十几毫秒的事，不值得为它加进度回调。
+func (f *FFmpeg) extractPoster(ctx context.Context, video, out string) error {
+	cmd := exec.CommandContext(ctx, f.Bin,
+		"-y", "-hide_banner", "-loglevel", "error",
+		"-ss", "0", "-i", video, "-frames:v", "1", "-q:v", "3", out)
+	if err := cmd.Run(); err != nil {
+		return err
+	}
+	if fi, err := os.Stat(out); err != nil || fi.Size() == 0 {
+		return model.Errf(model.CodeFfmpegFailed, "封面为空")
+	}
+	return nil
 }
 
 // parseProgress 解析 -progress 的 key=value 流。

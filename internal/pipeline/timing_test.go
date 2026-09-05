@@ -15,6 +15,11 @@ func near(a, b float64) bool { return math.Abs(a-b) < 1e-6 }
 
 // 黄金样本取自旧项目 whiteboard-video/backend/app/services/timing.py 的实际输出。
 // 时间轴是移植风险最高的一处：算错不会崩，只会让字幕整体偏移，冒烟测不出来。
+//
+// **一处有意的偏离**：旧实现把片头留白也加在首格的 show_start_s 上，于是成片
+// 开头 0.3 秒没有任何画面——实机抽帧确认为纯黑。留白是音频的事（开口前静一拍），
+// 画面应当从 0 秒就在。故首格改为 start=0，并把这 0.3 秒吸收进自己的时长。
+// 台词起点一律不动，与旧实现逐值一致。
 func TestBuildTimeline_与旧实现逐值一致(t *testing.T) {
 	sb := &model.Storyboard{Panels: []model.Panel{
 		{PanelID: "p01", Lines: []model.Line{{DurationS: p(3.24)}, {DurationS: p(2.10)}}},
@@ -30,7 +35,8 @@ func TestBuildTimeline_与旧实现逐值一致(t *testing.T) {
 		start, dur float64
 		lines      []float64
 	}{
-		{0.3, 5.69, []float64{0.3, 3.54}},
+		// 首格：旧实现为 {0.3, 5.69}，现改为从 0 开始并吸收那 0.3 秒
+		{0, 5.99, []float64{0.3, 3.54}},
 		{5.99, 2.71, []float64{5.99}},
 		{8.7, 8.15, []float64{8.7, 11.58, 13.1}},
 	}
@@ -105,4 +111,26 @@ func readFile(t *testing.T, path string) string {
 		t.Fatal(err)
 	}
 	return string(b)
+}
+
+// 画面必须从 0 秒就在，否则成片开头是一段黑场。
+func TestBuildTimeline_首格无黑场(t *testing.T) {
+	sb := &model.Storyboard{Panels: []model.Panel{
+		{PanelID: "p01", Lines: []model.Line{{DurationS: p(2.0)}}},
+		{PanelID: "p02", Lines: []model.Line{{DurationS: p(2.0)}}},
+	}}
+	BuildTimeline(sb)
+
+	if !near(*sb.Panels[0].ShowStartS, 0) {
+		t.Errorf("首格应从 0 秒开始，实际 %v——开头会是黑场", *sb.Panels[0].ShowStartS)
+	}
+	// 留白被吸收，而非凭空消失：首句仍在 LeadS 处开口
+	if !near(*sb.Panels[0].Lines[0].StartS, LeadS) {
+		t.Errorf("首句仍应在 LeadS=%v 开口，实际 %v", LeadS, *sb.Panels[0].Lines[0].StartS)
+	}
+	// 画面首尾相接，中间不留空档
+	end := *sb.Panels[0].ShowStartS + *sb.Panels[0].ShowDurationS
+	if !near(end, *sb.Panels[1].ShowStartS) {
+		t.Errorf("首格结束于 %v，次格始于 %v，中间有空档", end, *sb.Panels[1].ShowStartS)
+	}
 }

@@ -55,7 +55,11 @@ async function recompose() {
     </section>
 
     <section class="card player">
-      <VideoPlayer v-if="composed" :src="artifactURL('output/project.mp4')" />
+      <VideoPlayer
+        v-if="composed"
+        :src="artifactURL('output/project.mp4')"
+        :poster="artifactURL('output/poster.jpg')"
+      />
       <div v-else class="pending">
         <template v-if="running">
           <div class="bar"><i :style="{ width: `${composeProgress * 100}%` }" /></div>
