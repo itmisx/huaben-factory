@@ -14,9 +14,12 @@
   --fg-dis: #39414F;      /* 禁用态：必须与 --fg-3 明显区分 */
 
   --accent: #E5484D;
-  /* 系统标题栏已与应用合并（仅 macOS）：左上角要给红黄绿三个按钮让出的高度。
+  /* 系统标题栏已与应用合并：顶部要给窗口按钮让出的高度。
      其他平台仍是原生标题栏，此处为 0，不留多余空白。 */
   --titlebar-inset: 0px;
+  /* 主区那半截空带。mac 的三个按钮只占左上角，主区不必让位——让了反而
+     在右侧顶栏上方多出一条空白；Windows 的按钮在右上角，主区必须让。 */
+  --main-titlebar-inset: 0px;
   --accent-hi: #F0605F;
   --accent-bg: #2B1418;
   --accent-line: #5A2429;
@@ -139,3 +142,10 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--l
    即最低探到 y≈34。取 38px 让开它们，加上 .brand 自带的 18px 上内边距，
    品牌行正好从 y=56 起——与 --topbar 齐平，侧栏与右侧顶栏在同一条线下开始。 */
 :root[data-os="mac"] { --titlebar-inset: 38px; }
+
+/* Windows：Frameless 之后整个边框都没了，按钮由 WindowControls.vue 画在右上角。
+   32px 是系统标题栏按钮的高度，照抄以免手感突兀；这条带子同时是拖动区。 */
+:root[data-os="windows"] {
+  --titlebar-inset: 32px;
+  --main-titlebar-inset: 32px;
+}

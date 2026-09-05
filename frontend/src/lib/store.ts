@@ -1,7 +1,7 @@
 // 应用级状态。刻意不引 vue-router：屏幕数量有限，一个 nav 对象比路由表更直白，
 // 且桌面端没有 URL 可分享，路由带来的收益基本为零。
-import { reactive, ref } from 'vue'
-import { Events } from '@wailsio/runtime'
+import { computed, reactive, ref } from 'vue'
+import { Events, System } from '@wailsio/runtime'
 import { ConfigService, ProjectService, SystemService } from '../../bindings/huaben-factory/internal/services'
 import type { ProjectView } from '../../bindings/huaben-factory/internal/services/models'
 import type { AppInfo } from '../../bindings/huaben-factory/internal/services/models'
@@ -20,6 +20,16 @@ export const nav = reactive({
 export const projects = ref<ProjectView[]>([])
 export const ffmpeg = ref<FfmpegInfo | null>(null)
 export const appInfo = ref<AppInfo | null>(null)
+
+/**
+ * Windows 下窗口无边框，三个窗口按钮要由前端自绘。
+ *
+ * 读 platform 而不是 appInfo.os：detectPlatform 的后备路径拿不到 AppInfo，
+ * 只落得下 data-os。两处若用不同判据，后备一旦生效就会「样式是 Windows、
+ * 按钮却没渲染」——恰好是最不该出岔子的那一种。
+ */
+export const platform = ref('')
+export const isWindows = computed(() => platform.value === 'windows')
 
 // 新建故事的预置参数，来自设置页「基础」组。
 // 表单不再写死初值——写死的话，用户在设置里改了画幅，新建对话框还是显示旧的。
@@ -176,9 +186,10 @@ export async function refreshProject(projectId: string) {
 /**
  * 标记宿主平台，供 CSS 分流。
  *
- * 只有 macOS 合并了系统标题栏（见 main.go 的 MacTitleBarHiddenInset），
- * 需要在左上角为红黄绿三个按钮让出一条空带；Windows 仍是原生标题栏，
- * 让出空带反而会多出一条无端的留白。
+ * mac 与 windows 都合并了系统标题栏，但合并方式不同，样式也就不能共用一个标记：
+ * macOS 是 MacTitleBarHiddenInset，系统仍画红黄绿三个按钮，我们只在左上角让位；
+ * Windows 是 Frameless，整个边框都没了，三个按钮得自己画在右上角
+ * （见 WindowControls.vue）。其余平台仍是原生标题栏，不让任何位。
  *
  * 判据取自后端的 AppInfo().os（即 runtime.GOOS），而不是运行时的
  * System.IsMac()：后者读的是 window._wails.environment，注入时机不保证早于
@@ -186,14 +197,43 @@ export async function refreshProject(projectId: string) {
  * 三个窗口按钮就压在品牌标上。这类「失败了却装作正常」最难查。
  */
 function markPlatform(os: string) {
-  document.documentElement.dataset.os = os === 'darwin' ? 'mac' : 'other'
+  platform.value = os === 'darwin' ? 'mac' : os === 'windows' ? 'windows' : 'other'
+  document.documentElement.dataset.os = platform.value
+}
+
+/**
+ * 判定平台，并且必须成功。
+ *
+ * Windows 上窗口是无边框的（main.go 的 Frameless），三个窗口按钮全靠这里判对了
+ * 才会渲染。判错或判不出来的后果不是「样式差一点」，而是**窗口没有关闭按钮**——
+ * 用户只能 Alt+F4 或去任务管理器。所以：
+ *
+ *  1. 它排在 bootstrap 的第一步。原先排在 FfmpegStatus() 之后，而那一步没有兜底，
+ *     ffmpeg 探测一抛异常，后面整串都不会执行。
+ *  2. 它自己带后备。首选后端的 AppInfo()（即 runtime.GOOS，权威且与编译期的
+ *     Frameless 同源）；这一路走不通再退到运行时的 System.IsWindows()。
+ *     后者读 window._wails.environment，注入时机不保证，拿不到时会静默返回
+ *     false——所以只能当后备，不能当首选。
+ */
+async function detectPlatform() {
+  try {
+    appInfo.value = await SystemService.AppInfo()
+    const os = appInfo.value?.os ?? ''
+    if (os) {
+      markPlatform(os)
+      return
+    }
+  } catch {
+    // 落到下面的后备
+  }
+  markPlatform(System.IsWindows() ? 'windows' : System.IsMac() ? 'darwin' : '')
 }
 
 export async function bootstrap() {
+  // 必须最先，且不能被后面任何一步的失败挡住——见 detectPlatform 的说明
+  await detectPlatform()
   await refreshProjects()
   ffmpeg.value = await SystemService.FfmpegStatus()
-  appInfo.value = await SystemService.AppInfo()
-  markPlatform(appInfo.value?.os ?? '')
   await refreshStoryDefaults()
 
   // 后端的一次性告警（如状态落盘失败）。Bus.Toast 一直存在但从无订阅者，

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
 import SideBar from './components/SideBar.vue'
+import WindowControls from './components/WindowControls.vue'
 import ProjectFormDialog from './components/dialogs/ProjectFormDialog.vue'
 import ProjectDeleteDialog from './components/dialogs/ProjectDeleteDialog.vue'
 import StoryCreateDialog from './components/dialogs/StoryCreateDialog.vue'
@@ -10,7 +11,7 @@ import ProjectsView from './views/ProjectsView.vue'
 import StoriesView from './views/StoriesView.vue'
 import SettingsView from './views/SettingsView.vue'
 import WorkbenchView from './views/WorkbenchView.vue'
-import { nav, toasts, bootstrap, dismissToast } from './lib/store'
+import { nav, toasts, isWindows, bootstrap, dismissToast } from './lib/store'
 import { dialog } from './lib/dialogs'
 
 onMounted(bootstrap)
@@ -19,6 +20,11 @@ onMounted(bootstrap)
 <template>
   <div class="app">
     <SideBar />
+
+    <!-- Windows 无边框，三个窗口按钮由前端画在右上角；mac 由系统画在左上角，
+         这里不渲染。isWindows 要等 AppInfo 回来才为真，此前按无边框处理会
+         在别的平台上凭空多出三个按钮。 -->
+    <WindowControls v-if="isWindows" />
 
     <main class="main">
       <ProjectsView v-if="nav.view === 'projects'" />
@@ -50,7 +56,10 @@ onMounted(bootstrap)
 
 <style scoped>
 .app { display: flex; height: 100%; }
-.main { flex: 1; min-width: 0; overflow-y: auto; }
+/* 顶部让出的空带由 --titlebar-inset 统一给出：mac 让给系统的红黄绿三个按钮，
+   Windows 让给自绘的最小化/最大化/关闭。侧栏那半截在 SideBar.vue 里。
+   padding 而非 margin：.main 自身滚动，内容要从空带下方开始。 */
+.main { flex: 1; min-width: 0; overflow-y: auto; padding-top: var(--main-titlebar-inset); }
 /* 工作台自己管滚动（步骤条与状态栏要吸住），故整页不滚 */
 .main:has(> .wb) { overflow: hidden; }
 
