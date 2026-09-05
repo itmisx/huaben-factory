@@ -38,7 +38,9 @@ func AttachApp(s *SystemService, app *application.App, version, buildTime string
 // 而 ServiceStartup 返回 error 会阻止应用启动。
 func (s *SystemService) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
 	go func() {
-		info := s.deps.FF.Refresh(ctx, "")
+		// 不重探：bootstrap 已经探过并填好缓存，这里只负责把结果广播给前端。
+		// 冷启动少起两个子进程，Windows 上也少闪两下。
+		info := s.deps.FFInfo(ctx)
 		s.deps.Bus.Emit(orchestr.TopicFfmpeg, info)
 	}()
 	return nil
@@ -94,7 +96,7 @@ func (s *SystemService) FfmpegStatus() ffbin.Info {
 	if info, ok := s.deps.FF.Get(); ok {
 		return info
 	}
-	return s.deps.FF.Refresh(context.Background(), "")
+	return s.deps.RefreshFF(context.Background())
 }
 
 // RedetectFfmpeg 供设置页的「重新检测」按钮调用。

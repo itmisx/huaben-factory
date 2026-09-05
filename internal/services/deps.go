@@ -7,6 +7,8 @@
 package services
 
 import (
+	"context"
+
 	"huaben-factory/internal/config"
 	"huaben-factory/internal/ffbin"
 	"huaben-factory/internal/orchestr"
@@ -27,4 +29,32 @@ type Deps struct {
 
 func NewDeps(st *store.Store, bus *orchestr.Bus, runner *orchestr.Runner, cfg *config.Settings) *Deps {
 	return &Deps{Store: st, Bus: bus, Runner: runner, Cfg: cfg, FF: &ffbin.Cache{}}
+}
+
+// FFPath 是用户在设置里手动指定的 ffmpeg 路径，可为空（表示自动探测）。
+func (d *Deps) FFPath() string {
+	if d.Cfg == nil {
+		return ""
+	}
+	return d.Cfg.Get(config.KeyFfmpegPath)
+}
+
+// FFInfo 返回 ffmpeg 探测结果，命中缓存则不起子进程。
+// 缓存由启动时的探测填充，改动 ffmpeg 路径后由 RefreshFF 更新。
+func (d *Deps) FFInfo(ctx context.Context) ffbin.Info {
+	if d.FF == nil {
+		return ffbin.Detect(ctx, d.FFPath())
+	}
+	if info, ok := d.FF.Get(); ok {
+		return info
+	}
+	return d.FF.Refresh(ctx, d.FFPath())
+}
+
+// RefreshFF 强制重探并更新缓存。
+func (d *Deps) RefreshFF(ctx context.Context) ffbin.Info {
+	if d.FF == nil {
+		return ffbin.Detect(ctx, d.FFPath())
+	}
+	return d.FF.Refresh(ctx, d.FFPath())
 }

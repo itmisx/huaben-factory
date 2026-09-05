@@ -26,6 +26,15 @@ type Ready struct {
 // 缺凭据不是错误：对应通道退回 nil，由 Ready 告知前端哪一步不可用。
 // 这样用户可以只配一半凭据就先跑剧本，符合 FR-8.10b 的降级要求。
 func BuildProviders(ctx context.Context, cfg *config.Settings) (Providers, Ready) {
+	return BuildProvidersWith(ctx, cfg, ffbin.Detect(ctx, cfg.Get(config.KeyFfmpegPath)))
+}
+
+// BuildProvidersWith 与 BuildProviders 相同，但 ffmpeg 探测结果由调用方给出。
+//
+// 探测要起两个子进程、各带 5 秒超时。设置页每次打开、每次保存、每次自检都会
+// 装配一遍 Provider 组，若每次都现探，等于反复付这笔开销——而结果在 ffmpeg
+// 路径没变时是恒定的。调用方持有缓存，这里只负责用。
+func BuildProvidersWith(ctx context.Context, cfg *config.Settings, ff ffbin.Info) (Providers, Ready) {
 	var p Providers
 	var rd Ready
 	warn := func(s string) { rd.Warnings = append(rd.Warnings, s) }
@@ -114,7 +123,6 @@ func BuildProviders(ctx context.Context, cfg *config.Settings) (Providers, Ready
 	}
 
 	// ── 合成 ──
-	ff := ffbin.Detect(ctx, cfg.Get(config.KeyFfmpegPath))
 	if !ff.Found {
 		warn("未找到 FFmpeg，成片合成不可用；其余步骤不受影响")
 		return p, rd

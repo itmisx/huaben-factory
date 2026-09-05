@@ -8,8 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"huaben-factory/internal/config"
-	"huaben-factory/internal/ffbin"
 	"huaben-factory/internal/provider/composer"
 	"huaben-factory/internal/store"
 )
@@ -91,17 +89,7 @@ func isPoster(rel string) bool {
 
 // ffmpegPath 优先用启动时探测好的缓存；缓存未就绪才现探一次。
 func (a *ArtifactService) ffmpegPath(ctx context.Context) string {
-	cfgPath := ""
-	if a.deps.Cfg != nil {
-		cfgPath = a.deps.Cfg.Get(config.KeyFfmpegPath)
-	}
-	if a.deps.FF != nil {
-		if info, ok := a.deps.FF.Get(); ok && info.Found {
-			return info.FfmpegPath
-		}
-		return a.deps.FF.Refresh(ctx, cfgPath).FfmpegPath
-	}
-	return ffbin.Detect(ctx, cfgPath).FfmpegPath
+	return a.deps.FFInfo(ctx).FfmpegPath
 }
 
 // parseArtifactPath 拆出 /artifacts/<pid>/<sid>/<rel...>。

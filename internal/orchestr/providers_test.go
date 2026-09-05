@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"huaben-factory/internal/config"
+	"huaben-factory/internal/ffbin"
 	"huaben-factory/internal/store"
 )
 
@@ -165,5 +166,25 @@ func TestBuildProviders_默认出图尺寸过像素下限(t *testing.T) {
 	if px := p.Render.PanelW * p.Render.PanelH; px < min {
 		t.Errorf("默认出图 %d×%d = %d 像素，低于下限 %d",
 			p.Render.PanelW, p.Render.PanelH, px, min)
+	}
+}
+
+// BuildProvidersWith 必须采信调用方给的探测结果，不能自己再探一遍。
+// 这条钉住的是「设置页读缓存」那条路：若这里偷偷重探，缓存就形同虚设，
+// Windows 上每开一次设置页仍会多起两个 ffmpeg 进程。
+func TestBuildProvidersWith_采信传入的探测结果(t *testing.T) {
+	cfg := newCfg(t, nil)
+
+	// 本机确实有 ffmpeg，但这里声称没有——若实现自己重探，Compose 会变成 true
+	_, rd := BuildProvidersWith(context.Background(), cfg, ffbin.Info{Found: false})
+	if rd.Compose {
+		t.Error("传入 Found=false 仍报告合成可用，说明内部重新探测了")
+	}
+
+	// 反过来：给一个假的可用结果，也应当被采信到 FfprobePath 上
+	fake := ffbin.Info{Found: true, FfmpegPath: "/nowhere/ffmpeg", FfprobePath: "/nowhere/ffprobe"}
+	p, _ := BuildProvidersWith(context.Background(), cfg, fake)
+	if p.FfprobePath != fake.FfprobePath {
+		t.Errorf("FfprobePath = %q，期望采信传入的 %q", p.FfprobePath, fake.FfprobePath)
 	}
 }

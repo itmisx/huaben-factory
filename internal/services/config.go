@@ -34,7 +34,8 @@ type SettingsView struct {
 }
 
 func (s *ConfigService) Load() SettingsView {
-	_, ready := orchestr.BuildProviders(context.Background(), s.deps.Cfg)
+	ctx := context.Background()
+	_, ready := orchestr.BuildProvidersWith(ctx, s.deps.Cfg, s.deps.FFInfo(ctx))
 	return SettingsView{
 		Fields:        config.Fields(),
 		Values:        s.deps.Cfg.Masked(),
@@ -45,10 +46,19 @@ func (s *ConfigService) Load() SettingsView {
 
 // Save 写入配置并热替换 Provider 组，返回新的可用性。
 func (s *ConfigService) Save(kv map[string]string) (orchestr.Ready, error) {
+	// 取旧值要赶在 Set 之前
+	oldFF := s.deps.FFPath()
 	if err := s.deps.Cfg.Set(kv); err != nil {
 		return orchestr.Ready{}, err
 	}
-	prov, ready := orchestr.BuildProviders(context.Background(), s.deps.Cfg)
+	ctx := context.Background()
+	// 改了 ffmpeg 路径就必须重探：缓存里存的是按旧路径得出的结论，
+	// 继续用会让设置页显示「已就绪」而实际指向的是另一个（可能不存在的）文件
+	ff := s.deps.FFInfo(ctx)
+	if s.deps.FFPath() != oldFF {
+		ff = s.deps.RefreshFF(ctx)
+	}
+	prov, ready := orchestr.BuildProvidersWith(ctx, s.deps.Cfg, ff)
 	s.deps.Runner.SetProviders(prov)
 	return ready, nil
 }
@@ -57,7 +67,8 @@ func (s *ConfigService) ClearSecret(key string) error {
 	if err := s.deps.Cfg.ClearSecret(key); err != nil {
 		return err
 	}
-	prov, _ := orchestr.BuildProviders(context.Background(), s.deps.Cfg)
+	ctx := context.Background()
+	prov, _ := orchestr.BuildProvidersWith(ctx, s.deps.Cfg, s.deps.FFInfo(ctx))
 	s.deps.Runner.SetProviders(prov)
 	return nil
 }
@@ -78,7 +89,7 @@ type prober interface {
 
 // Test 按通道做连通性自检。channel ∈ text | image | tts | compose。
 func (s *ConfigService) Test(ctx context.Context, channel string) TestResult {
-	prov, ready := orchestr.BuildProviders(ctx, s.deps.Cfg)
+	prov, ready := orchestr.BuildProvidersWith(ctx, s.deps.Cfg, s.deps.FFInfo(ctx))
 
 	var target any
 	var okWithoutProbe bool
