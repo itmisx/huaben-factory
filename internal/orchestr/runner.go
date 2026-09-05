@@ -68,6 +68,9 @@ func (r Render) withDefaults() Render {
 // Gates 是并发闸。生图与语音是网络 I/O，可小并发；
 // 本地重活（ffmpeg 编码）必须串行，否则多故事同时渲染会打满机器。
 type Gates struct {
+	// Text 限住并发的编剧请求。多条故事同时运行时，此前会一起打 DeepSeek，
+	// 更容易撞限流；容量固定为 2，不做成配置项——单人工具不值得多一个旋钮。
+	Text  chan struct{}
 	Image chan struct{}
 	TTS   chan struct{}
 	Local chan struct{}
@@ -80,7 +83,7 @@ func NewGates(image, tts int) *Gates {
 		}
 		return make(chan struct{}, n)
 	}
-	return &Gates{Image: mk(image), TTS: mk(tts), Local: mk(1)}
+	return &Gates{Text: mk(2), Image: mk(image), TTS: mk(tts), Local: mk(1)}
 }
 
 func (g *Gates) acquire(ch chan struct{}, ctx context.Context) error {
@@ -110,7 +113,10 @@ type Runner struct {
 	gates *Gates
 
 	mu      sync.Mutex
-	running map[string]context.CancelFunc // storyID → 取消
+	running map[string]context.CancelFunc
+
+	// saveWarn 保证「状态保存失败」这条提示一次运行只弹一次
+	saveWarn sync.Once // storyID → 取消
 }
 
 func NewRunner(st *store.Store, bus *Bus, prov Providers, gates *Gates) *Runner {
@@ -257,8 +263,22 @@ func (r *Runner) run(ctx context.Context, projectID, storyID string, req RunRequ
 
 func (r *Runner) setStage(st *model.Story, stage string, state model.StageState) {
 	st.Stages[stage] = state
-	_ = r.store.SaveStory(st)
+	if err := r.store.SaveStory(st); err != nil {
+		// 不中断流水线：图片和音频已经在磁盘上，那才是花钱的部分，
+		// 为一次 10KB 元数据写失败杀掉整个运行是更坏的选择。
+		// 但也不能像从前那样静默吞掉——那会让磁盘上的阶段状态与实际产物不符，
+		// 重启后表现为「图片明明在，步骤却显示未开始」。
+		r.warnSaveFailed(err)
+	}
 	r.bus.Stage(st.StoryID, stage, state)
+}
+
+// warnSaveFailed 只提示一次。一次完整运行会写三十多次 story.json，
+// 真出问题时逐次弹窗会把界面淹掉。
+func (r *Runner) warnSaveFailed(err error) {
+	r.saveWarn.Do(func() {
+		r.bus.Toast("状态保存失败，重启后进度可能与实际产物不符：" + err.Error())
+	})
 }
 
 func statusOf(st *model.Story) model.StoryStatus {
@@ -279,9 +299,19 @@ func statusOf(st *model.Story) model.StoryStatus {
 // ── 各阶段 ──
 
 func (r *Runner) runStoryboard(ctx context.Context, st *model.Story) error {
+	// 与出图、配音一样过闸：多条故事同时运行时不再一起打 DeepSeek，
+	// 否则更容易撞限流，而限流下的重试是要真金白银等退避的。
+	if err := r.gates.acquire(r.gates.Text, ctx); err != nil {
+		return err
+	}
+	defer r.gates.release(r.gates.Text)
+
 	in := textprov.Input{
 		Topic: st.Topic, Script: st.Script, DurationTargetS: 60,
 		Lang: r.providers().PromptLang,
+		OnRetry: func(attempt int, reason string) {
+			r.bus.Toast(fmt.Sprintf("编剧第 %d 次重试：%s", attempt, reason))
+		},
 	}
 	if st.Storyboard != nil {
 		in.DurationTargetS = st.Storyboard.DurationTargetS

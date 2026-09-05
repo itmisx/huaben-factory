@@ -358,6 +358,12 @@ func (s *StoryService) SetCharacterVoice(projectID, storyID, charID, voiceID str
 	if st.Storyboard == nil {
 		return model.Errf(model.CodeNotFound, "尚无故事板")
 	}
+	// 运行中拒绝改动，与 Update 一致。这里是「读—改—写」：Load 出一份副本改完再存，
+	// 而 runner 全程持有自己那份 st，收尾时一存就把音色改动整个覆盖掉。
+	// 何况运行中改音色对已合成的台词本来也不生效，明说不行比静默丢失诚实。
+	if st.Running() {
+		return model.Errf(model.CodeConflict, "运行中不可改音色，请先终止")
+	}
 	for i := range st.Storyboard.Characters {
 		if st.Storyboard.Characters[i].ID == charID {
 			st.Storyboard.Characters[i].VoiceID = voiceID

@@ -182,6 +182,13 @@ export async function bootstrap() {
   appInfo.value = await SystemService.AppInfo()
   markPlatform(appInfo.value?.os ?? '')
 
+  // 后端的一次性告警（如状态落盘失败）。Bus.Toast 一直存在但从无订阅者，
+  // 这是它的第一个消费者。
+  Events.On('app:toast', (ev: any) => {
+    const msg = ev?.data?.message
+    if (typeof msg === 'string' && msg) toast(msg, 'err')
+  })
+
   Events.On('app:ffmpeg', (ev: any) => {
     ffmpeg.value = ev.data
   })
