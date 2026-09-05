@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue'
 import { StoryService } from '../../../bindings/huaben-factory/internal/services'
 import type { UpdateStoryIn } from '../../../bindings/huaben-factory/internal/services/models'
+import { STAGE_LABEL } from '../../lib/format'
 import { attempt, toast, refreshProject, storyDefaults } from '../../lib/store'
 import { story, reload } from '../../lib/workbench'
 
@@ -92,8 +93,9 @@ async function save() {
         <textarea v-model="form.script" rows="5" :disabled="story.running" />
       </label>
 
+      <!-- 后端返回的是阶段名（storyboard/image…），直接显示等于把内部标识摆给用户看 -->
       <div v-if="invalidated.length" class="warn-box mt">
-        因本次改动需重跑：{{ invalidated.join('、') }}
+        因本次改动需重跑：{{ invalidated.map((n) => STAGE_LABEL[n] ?? n).join('、') }}
       </div>
 
       <div class="ops mt">

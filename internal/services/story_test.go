@@ -1,6 +1,7 @@
 package services
 
 import (
+	"strings"
 	"testing"
 
 	"huaben-factory/internal/config"
@@ -105,5 +106,67 @@ func TestCreate_未指定参数取配置默认值(t *testing.T) {
 	st2, _ := d.Store.LoadStory(p.ProjectID, v2.StoryID)
 	if st2.Storyboard.AspectRatio != model.AspectLandscape || st2.Storyboard.DurationTargetS != 30 {
 		t.Errorf("显式入参被配置覆盖了：%+v", st2.Storyboard)
+	}
+}
+
+// 每个字段作废到哪一步，是一张必须显式钉住的表。
+//
+// 画风原先只作废「分镜画面」，而风格锚点是生成故事板时就烤进 visual_prompt_en
+// 的，出图直接用存下来的那一串——只重出图用的还是旧锚点，改了画风什么也没发生，
+// 界面却报告已重跑。「成功了但没生效」是最难查的一类，所以这张表要有测试。
+func TestUpdate_各字段作废到正确的阶段(t *testing.T) {
+	cases := []struct {
+		name string
+		edit func(*UpdateStoryIn)
+		want []string // 期望被作废的阶段，按 StageOrder
+	}{
+		{"只改标题不作废任何阶段", func(in *UpdateStoryIn) { in.Title = "新标题" }, nil},
+		{"改故事简述要重编剧本", func(in *UpdateStoryIn) { in.Topic = "换个命题" },
+			[]string{"storyboard", "image", "audio", "timing", "compose"}},
+		{"改目标时长要重编剧本", func(in *UpdateStoryIn) { in.DurationS = 90 },
+			[]string{"storyboard", "image", "audio", "timing", "compose"}},
+		{"改画幅只需重出图", func(in *UpdateStoryIn) { in.AspectRatio = model.AspectPortrait },
+			[]string{"image", "audio", "timing", "compose"}},
+		{"改画风要重编剧本", func(in *UpdateStoryIn) { in.Style = model.StyleMono },
+			[]string{"storyboard", "image", "audio", "timing", "compose"}},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			deps := newTestDeps(t)
+			svc := NewStoryService(deps)
+			if _, err := deps.Store.CreateProject("p1", "科普", "", ""); err != nil {
+				t.Fatal(err)
+			}
+			st, err := deps.Store.CreateStory("p1", "s1", "标题", "命题", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			// 摆成「全部跑完」，否则 InvalidateFrom 只回报状态真的变了的阶段
+			st.Storyboard = &model.Storyboard{
+				Version: 1, DurationTargetS: 60,
+				AspectRatio: model.AspectLandscape, Style: model.StyleFull,
+			}
+			for _, n := range model.StageOrder {
+				st.Stages[n] = model.StageDone
+			}
+			if err := deps.Store.SaveStory(st); err != nil {
+				t.Fatal(err)
+			}
+
+			in := UpdateStoryIn{
+				Title: "标题", Topic: "命题", DurationS: 60,
+				AspectRatio: model.AspectLandscape, Style: model.StyleFull,
+			}
+			c.edit(&in)
+
+			_, got, err := svc.Update("p1", "s1", in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Join(got, ",") != strings.Join(c.want, ",") {
+				t.Errorf("作废阶段 = %v，期望 %v", got, c.want)
+			}
+		})
 	}
 }

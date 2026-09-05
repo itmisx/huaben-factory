@@ -164,10 +164,20 @@ func (s *StoryService) Update(projectID, storyID string, in UpdateStoryIn) (*Sto
 			note(model.StageStoryboard) // 时长反推字数与格数，同样要重编
 		}
 		if in.AspectRatio != "" && in.AspectRatio != sb.AspectRatio {
-			note(model.StageImage) // 既有分镜尺寸不符，必须重新出图
+			// 画幅只影响出图时的宽高，那是运行时才读的，剧本不必重编
+			note(model.StageImage)
 		}
 		if in.Style != "" && in.Style != sb.Style {
-			note(model.StageImage)
+			// 画风必须从剧本分镜重来，不能只重出图。
+			//
+			// 风格锚点是生成故事板时就烤进 visual_prompt_en 的（ComposePrompt
+			// 只在 GenerateStoryboard 里调用），而出图直接用存下来的那一串。
+			// 只作废出图的话，重跑用的还是旧锚点——改了画风却什么也没发生，
+			// 界面还报告「已重跑」，是最难查的那种「成功了但没生效」。
+			//
+			// 而且编剧提示词本身就带画风（见 deepseek.go 的「画风：…」），
+			// 画面描述是照着当时的画风写的，光换锚点也不对。
+			note(model.StageStoryboard)
 		}
 	}
 
