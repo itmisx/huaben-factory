@@ -238,6 +238,12 @@ func (r *Runner) run(ctx context.Context, projectID, storyID string, req RunRequ
 			return stageErr
 		}
 		r.setStage(st, stage, model.StageDone)
+		// 本步刚重跑过，它的下游产物就过期了。不作废的话，重跑「分镜画面」后
+		// 界面仍显示成片已完成，而那个视频用的还是旧图。
+		// 按依赖推导而非按顺序：image 与 audio 并列，重跑其一不该作废另一个。
+		for _, n := range st.InvalidateDependents(stage) {
+			r.bus.Stage(st.StoryID, n, model.StagePending)
+		}
 	}
 
 	st.Status = statusOf(st)

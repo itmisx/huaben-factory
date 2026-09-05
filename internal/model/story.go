@@ -135,6 +135,48 @@ func (s *Story) Running() bool {
 	return false
 }
 
+// Dependents 返回直接或间接依赖 stage 的全部阶段，按 StageOrder 排列，不含自身。
+//
+// 必须按 StageDeps 推导，不能简单地取 StageOrder 里它之后的那些：
+// image 与 audio 是并列的兄弟，都只依赖 storyboard——重跑 image 不该把 audio 作废。
+func Dependents(stage string) []string {
+	dependsOn := map[string]bool{stage: true}
+	// StageOrder 已是拓扑序，一遍即可传播
+	for _, name := range StageOrder {
+		for _, dep := range StageDeps[name] {
+			if dependsOn[dep] {
+				dependsOn[name] = true
+				break
+			}
+		}
+	}
+	var out []string
+	for _, name := range StageOrder {
+		if name != stage && dependsOn[name] {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// InvalidateDependents 把依赖 stage 的下游中已产出的那些重置为 pending。
+//
+// 重跑某一步之后，它的下游产物就过期了：重跑「分镜画面」而不作废「成片导出」，
+// 界面会显示成片已完成，可那个视频用的还是旧图。
+func (s *Story) InvalidateDependents(stage string) []string {
+	if s.Stages == nil {
+		s.Stages = NewStages()
+	}
+	var changed []string
+	for _, name := range Dependents(stage) {
+		if s.Stages[name].Settled() {
+			s.Stages[name] = StagePending
+			changed = append(changed, name)
+		}
+	}
+	return changed
+}
+
 // InvalidateFrom 把指定阶段及其全部下游重置为 pending，用于「改动使下游失效」。
 func (s *Story) InvalidateFrom(stage string) []string {
 	if s.Stages == nil {

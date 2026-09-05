@@ -25,6 +25,7 @@ type recorder struct {
 	// 留原始事件，便于断言载荷而不只是计数——「事件发了但字段是空的」
 	// 这类问题，只统计次数是测不出来的
 	panelEvs   []PanelEvent
+	stageEvs   []StageEvent
 	lineEvs    []LineEvent
 	composeEvs []ComposeEvent
 }
@@ -40,6 +41,7 @@ func (r *recorder) Emit(topic string, data any) {
 	switch v := data.(type) {
 	case StageEvent:
 		r.kinds["stage:"+v.Stage+":"+string(v.State)]++
+		r.stageEvs = append(r.stageEvs, v)
 	case PanelEvent:
 		r.kinds["panel:"+v.State]++
 		r.panelEvs = append(r.panelEvs, v)
@@ -52,6 +54,12 @@ func (r *recorder) Emit(topic string, data any) {
 	case StoryStatusEvent:
 		r.kinds["status:"+string(v.Status)]++
 	}
+}
+
+func (r *recorder) stages() []StageEvent {
+	r.mu <- struct{}{}
+	defer func() { <-r.mu }()
+	return append([]StageEvent(nil), r.stageEvs...)
 }
 
 func (r *recorder) panels() []PanelEvent {
@@ -462,5 +470,62 @@ func TestRun_产物事件必须带路径(t *testing.T) {
 		if c.with != c.total {
 			t.Errorf("%s：%d 个完成事件中只有 %d 个带了路径", c.name, c.total, c.with)
 		}
+	}
+}
+
+// 已成片的故事必须能重新生成。
+//
+// 运行器会跳过已产出的阶段，因此不加 force 的整条运行在这种故事上什么都不做——
+// 界面却照旧弹「已开始运行」，是个假回执。force 才是「已产出的也重做」。
+func TestRun_已完成的故事需Force才会重跑(t *testing.T) {
+	st, runner, rec := setup(t)
+	if _, err := st.CreateProject("p1", "科普系列", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	story, err := st.CreateStory("p1", "s1", "光合作用是什么", "用白板漫画讲光合作用", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	story.Storyboard = &model.Storyboard{Version: 1, DurationTargetS: 18,
+		AspectRatio: model.AspectLandscape, Style: model.StyleMono}
+	if err := st.SaveStory(story); err != nil {
+		t.Fatal(err)
+	}
+	// 先正常跑完一遍
+	if err := runner.Run("p1", "s1", RunRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, runner, "s1")
+
+	countStoryboardRuns := func() int {
+		n := 0
+		for _, ev := range rec.stages() {
+			if ev.Stage == model.StageStoryboard && ev.State == model.StageRunning {
+				n++
+			}
+		}
+		return n
+	}
+	first := countStoryboardRuns()
+	if first == 0 {
+		t.Fatal("首轮没跑起来，用例未覆盖到")
+	}
+
+	// 不加 force：应当原地不动
+	if err := runner.Run("p1", "s1", RunRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, runner, "s1")
+	if got := countStoryboardRuns(); got != first {
+		t.Errorf("不加 force 不该重跑，剧本分镜启动了 %d 次（首轮 %d 次）", got, first)
+	}
+
+	// 加 force：应当重跑
+	if err := runner.Run("p1", "s1", RunRequest{Force: true}); err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, runner, "s1")
+	if got := countStoryboardRuns(); got <= first {
+		t.Errorf("force 应当重跑，剧本分镜仍只启动了 %d 次", got)
 	}
 }

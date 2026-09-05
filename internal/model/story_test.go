@@ -124,3 +124,52 @@ func TestFirstIncomplete(t *testing.T) {
 		t.Errorf("全部完成时应返回空串，实际 %q", got)
 	}
 }
+
+// 下游作废必须按依赖推导，不能简单地取 StageOrder 里靠后的那些。
+// image 与 audio 是并列的兄弟，都只依赖 storyboard——重跑出图不该作废配音。
+func TestDependents_按依赖而非顺序(t *testing.T) {
+	cases := map[string][]string{
+		StageStoryboard: {StageImage, StageAudio, StageTiming, StageCompose},
+		StageImage:      {StageTiming, StageCompose},
+		StageAudio:      {StageTiming, StageCompose},
+		StageTiming:     {StageCompose},
+		StageCompose:    nil,
+	}
+	for stage, want := range cases {
+		got := Dependents(stage)
+		if len(got) != len(want) {
+			t.Errorf("%s 的下游 = %v，期望 %v", stage, got, want)
+			continue
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Errorf("%s 的下游 = %v，期望 %v", stage, got, want)
+				break
+			}
+		}
+	}
+}
+
+// 重跑一步之后，它的下游产物就过期了，必须重置；兄弟阶段不受牵连。
+func TestInvalidateDependents_只动真正的下游(t *testing.T) {
+	st := &Story{Stages: NewStages()}
+	for _, n := range StageOrder {
+		st.Stages[n] = StageDone
+	}
+	changed := st.InvalidateDependents(StageImage)
+
+	if st.Stages[StageAudio] != StageDone {
+		t.Error("配音与出图并列，不该被出图的重跑作废")
+	}
+	if st.Stages[StageStoryboard] != StageDone {
+		t.Error("上游不该被下游的重跑作废")
+	}
+	for _, n := range []string{StageTiming, StageCompose} {
+		if st.Stages[n] != StagePending {
+			t.Errorf("%s 是出图的下游，应被重置", n)
+		}
+	}
+	if len(changed) != 2 {
+		t.Errorf("应报告 2 个被作废的阶段，实得 %v", changed)
+	}
+}

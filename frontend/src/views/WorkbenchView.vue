@@ -76,8 +76,16 @@ const runningStage = computed(() =>
 const confirming = ref(false)
 const ready = ref<Ready | null>(null)
 
-/** 本次将要执行的阶段。空 stages 表示从第一个未完成阶段跑到成片。 */
+/** 五步都已产出。此时不加 force 的运行会被逐一跳过——什么都不会发生。 */
+const allDone = computed(() =>
+  STAGE_ORDER.every((n) => {
+    const st = stages.value[n]
+    return st === 'done' || st === 'skipped'
+  }))
+
+/** 本次将要执行的阶段。已全部完成时是「整条重来」，否则从第一个未完成的接着跑。 */
 const pendingStages = computed(() => {
+  if (allDone.value) return STAGE_ORDER
   const from = STAGE_ORDER.indexOf(story.value?.firstIncomplete ?? '')
   return from >= 0 ? STAGE_ORDER.slice(from) : STAGE_ORDER
 })
@@ -101,18 +109,31 @@ async function askRun() {
   confirming.value = true
 }
 
-async function run(toEnd: boolean) {
+/**
+ * force 的含义是「已产出的也重做」。
+ *
+ * 不加它，运行器会把已完成的阶段逐一跳过——已成片的故事点「运行到成片」
+ * 于是毫无动静，界面还照旧弹「已开始运行」，是个假回执。
+ * 凡是用户明确指着某一步或某条故事说「跑」，就该真的跑。
+ */
+async function run(toEnd: boolean, force = false) {
   const s = story.value
   if (!s || running.value) return
   const stages = toEnd ? [] : [currentStage.value || s.firstIncomplete]
   const r = await attempt(() => StoryService.Run(s.projectId, s.storyId, {
-    stages, panels: [], lines: [], force: false,
+    stages, panels: [], lines: [], force,
   }))
   // attempt 失败时已带可执行动作提示，这里只报成功——
   // 首个阶段要跑几十秒，不给个回执就分不清「开始了」和「没反应」
   if (r !== null) {
     toast(toEnd ? '已开始运行，将跑到成片' : `已开始运行：${STAGE_LABEL[currentStage.value] ?? ''}`, 'ok')
   }
+}
+
+/** 「运行到本步」指向的若是已产出的一步，那就是重做——否则点了没反应。 */
+function runStep() {
+  const st = stages.value[currentStage.value]
+  void run(false, st === 'done' || st === 'skipped')
 }
 
 async function cancel() {
@@ -133,8 +154,12 @@ async function cancel() {
       <div class="top-ops">
         <button v-if="running" class="danger" @click="cancel">中止运行</button>
         <template v-else>
-          <button :disabled="step === 0" @click="run(false)">运行到本步</button>
-          <button class="primary" @click="askRun">运行到成片</button>
+          <button :disabled="step === 0" @click="runStep">
+            {{ stages[currentStage] === 'done' ? '重跑本步' : '运行到本步' }}
+          </button>
+          <button class="primary" @click="askRun">
+            {{ allDone ? '重新生成' : '运行到成片' }}
+          </button>
         </template>
       </div>
     </header>
@@ -158,8 +183,11 @@ async function cancel() {
       </p>
     </nav>
 
-    <Modal v-if="confirming" title="运行到成片" @close="confirming = false">
-      <p class="sub">将依次执行以下步骤，直到产出成片：</p>
+    <Modal v-if="confirming" :title="allDone ? '重新生成' : '运行到成片'" @close="confirming = false">
+      <p v-if="allDone" class="sub">
+        本话已产出成片。继续将<b>重做全部步骤并覆盖已有产物</b>：
+      </p>
+      <p v-else class="sub">将依次执行以下步骤，直到产出成片：</p>
       <ol class="plan">
         <li v-for="n in pendingStages" :key="n">
           <span>{{ STAGE_LABEL[n] }}</span>
@@ -175,7 +203,9 @@ async function cancel() {
 
       <template #actions>
         <button class="ghost" @click="confirming = false">取消</button>
-        <button class="primary" @click="confirming = false; run(true)">开始运行</button>
+        <button class="primary" @click="confirming = false; run(true, allDone)">
+          {{ allDone ? '重新生成' : '开始运行' }}
+        </button>
       </template>
     </Modal>
 
