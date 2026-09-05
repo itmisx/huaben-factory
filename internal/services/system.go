@@ -75,19 +75,13 @@ func (s *SystemService) RevealInFolder(path string) error {
 	if _, err := os.Stat(path); err != nil {
 		return model.Errf(model.CodeNotFound, "路径不存在：%s", path)
 	}
-	var cmd *proc.Cmd
-	switch runtime.GOOS {
-	case "darwin":
-		cmd = proc.Command("open", "-R", path)
-	case "windows":
-		// explorer 的 /select 语法要求逗号后紧跟路径，中间不能有空格
-		cmd = proc.Command("explorer", "/select,"+path)
-	default:
-		cmd = proc.Command("xdg-open", path)
-	}
+	cmd := proc.RevealCmd(path)
 	if err := cmd.Start(); err != nil {
 		return model.Wrap(err, model.CodeInternal, "无法打开文件管理器")
 	}
+	// 回收进程表项。退出码没有参考价值——explorer 成功时也返回 1——
+	// 但不 Wait 会一直留着僵尸项。
+	go func() { _ = cmd.Wait() }()
 	return nil
 }
 
