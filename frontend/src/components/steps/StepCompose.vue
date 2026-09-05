@@ -58,8 +58,8 @@ async function recompose() {
       <!-- 带上版本号：重新合成是原地覆盖，URL 不换的话看到的仍是上一次的成片与封面 -->
       <VideoPlayer
         v-if="composed"
-        :src="`${artifactURL('output/project.mp4')}?v=${composeRev}`"
-        :poster="`${artifactURL('output/poster.jpg')}?v=${composeRev}`"
+        :src="artifactURL('output/project.mp4', composeRev)"
+        :poster="artifactURL('output/poster.jpg', composeRev)"
       />
       <div v-else class="pending">
         <template v-if="running">

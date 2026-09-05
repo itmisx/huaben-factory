@@ -57,6 +57,7 @@ export async function openStory(projectId: string, storyId: string) {
   story.value = null
   composeProgress.value = 0
   composeRev.value = 0
+  revBase.value = Date.now()
   lastError.value = ''
   for (const k of Object.keys(panelState)) delete panelState[k]
   for (const k of Object.keys(panelImage)) delete panelImage[k]
@@ -132,9 +133,28 @@ export function boundStory() {
   return bound
 }
 
-/** 素材 URL。Route "/artifacts" 由 ArtifactService 提供，支持 Range，视频可拖进度。 */
-export function artifactURL(rel: string | undefined | null): string {
+/**
+ * 素材 URL 的版本基数，每次打开故事重取一次。
+ *
+ * 版本号原先从 0 起，而 openStory 又会把它清零——于是「?v=0」在不同时刻指向
+ * 不同的文件内容：跑完一轮新画风、关掉应用再打开，URL 回到 ?v=0，WebView 就把
+ * 这一轮之前缓存的旧图端出来，看上去像「重新生成没生效」。
+ * 会被重置的版本号不是缓存击破，它反而保证了撞车。
+ *
+ * 基数取打开时刻，于是每次打开都是一批全新的 URL，必然重新取。代价是重读一遍
+ * 本地文件——素材走 localhost 上的 ArtifactService，几十张图可以忽略。
+ */
+const revBase = ref(0)
+
+/**
+ * 素材 URL。Route "/artifacts" 由 ArtifactService 提供，支持 Range，视频可拖进度。
+ *
+ * 版本号写在这里而不是各调用点：五处取素材的地方，先前只有两处记得加，
+ * 语音重录与角色定妆图重绘一样会看到旧文件。放进来就漏不掉了。
+ * rev 供运行途中逐格递增（见 panelRev / composeRev），基数已保证跨次打开不撞车。
+ */
+export function artifactURL(rel: string | undefined | null, rev = 0): string {
   const s = story.value
   if (!s || !rel) return ''
-  return `/artifacts/${s.projectId}/${s.storyId}/${rel}`
+  return `/artifacts/${s.projectId}/${s.storyId}/${rel}?v=${revBase.value}.${rev}`
 }

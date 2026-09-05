@@ -23,7 +23,7 @@ const busy = ref(false)
 function imgSrc(p: Panel): string {
   const rel = panelImage[p.panel_id] || p.image_file
   if (!rel) return ''
-  return `${artifactURL(rel)}?v=${panelRev[p.panel_id] ?? 0}`
+  return artifactURL(rel, panelRev[p.panel_id] ?? 0)
 }
 
 function hasImage(p: Panel): boolean {
