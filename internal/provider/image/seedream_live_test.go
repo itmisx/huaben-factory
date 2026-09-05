@@ -19,7 +19,7 @@ func TestSeedream_真实生图(t *testing.T) {
 	}
 	mdl := os.Getenv("HBF_TEST_SEEDREAM_MODEL")
 	if mdl == "" {
-		mdl = "doubao-seedream-3-0-t2i-250415"
+		mdl = "doubao-seedream-5-0-260128"
 	}
 	base := os.Getenv("HBF_TEST_ARK_BASE")
 	if base == "" {
@@ -75,7 +75,7 @@ func TestSeedream_探针(t *testing.T) {
 	}
 	mdl := os.Getenv("HBF_TEST_SEEDREAM_MODEL")
 	if mdl == "" {
-		mdl = "doubao-seedream-3-0-t2i-250415"
+		mdl = "doubao-seedream-5-0-260128"
 	}
 	base := os.Getenv("HBF_TEST_ARK_BASE")
 	if base == "" {

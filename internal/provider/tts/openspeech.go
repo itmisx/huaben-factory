@@ -45,6 +45,8 @@ const (
 	defaultOpenSpeechURL = "https://openspeech.bytedance.com/api/v3/tts/unidirectional"
 	// 流结束的状态码。0 是数据帧，>0 且非此值是错误。
 	codeStreamDone = 20000000
+	// 密钥有效但未被授权使用该 resource id（≠ 密钥错误）
+	codeResourceNotGranted = 45000030
 )
 
 func NewOpenSpeech(apiKey, baseURL, resourceID string) *OpenSpeech {
@@ -94,10 +96,26 @@ type osRequest struct {
 	ReqParams osReqParams `json:"req_params"`
 }
 
+// osChunk 兼容两种响应形状：正常音频帧是顶层 {code,data}，
+// 而错误帧包在 header 里 {"header":{"code","message","reqid"}}。
+// 只认一种会把最需要看清的那类响应读成空白。
 type osChunk struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
 	Data    string `json:"data"`
+	Header  *struct {
+		Code    int    `json:"code"`
+		Message string `json:"message"`
+		ReqID   string `json:"reqid"`
+	} `json:"header"`
+}
+
+// norm 把两种形状归一：header 里的码值优先。
+func (c osChunk) norm() (code int, msg string) {
+	if c.Header != nil {
+		return c.Header.Code, c.Header.Message
+	}
+	return c.Code, c.Message
 }
 
 // speechRate 把上层的倍速换算成协议的 [-50,100]：100 = 2.0 倍速，-50 = 0.5 倍速。
@@ -165,6 +183,13 @@ func (o *OpenSpeech) stream(ctx context.Context, text, voice string, rate int) (
 
 	if resp.StatusCode != http.StatusOK {
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
+		// 非 2xx 也带业务码，优先按业务码给出可照做的提示
+		var c osChunk
+		if json.Unmarshal(raw, &c) == nil {
+			if code, msg := c.norm(); code != 0 {
+				return nil, o.classifyCode(code, msg)
+			}
+		}
 		return nil, o.classify(resp.StatusCode, string(raw))
 	}
 
@@ -181,6 +206,7 @@ func (o *OpenSpeech) stream(ctx context.Context, text, voice string, rate int) (
 		if err := json.Unmarshal([]byte(line), &c); err != nil {
 			continue // 非 JSON 行忽略，不因一行噪音丢掉整次合成
 		}
+		// 先取音频再判码：结束帧也可能携带最后一段音频，先 break 会丢尾音
 		if c.Data != "" {
 			chunk, err := base64.StdEncoding.DecodeString(c.Data)
 			if err != nil {
@@ -188,11 +214,12 @@ func (o *OpenSpeech) stream(ctx context.Context, text, voice string, rate int) (
 			}
 			out = append(out, chunk...)
 		}
-		if c.Code == codeStreamDone {
+		code, msg := c.norm()
+		if code == codeStreamDone {
 			break
 		}
-		if c.Code != 0 {
-			return nil, o.classifyCode(c.Code, c.Message)
+		if code != 0 {
+			return nil, o.classifyCode(code, msg)
 		}
 	}
 	if err := sc.Err(); err != nil {
@@ -221,8 +248,16 @@ func (o *OpenSpeech) classify(status int, body string) error {
 }
 
 func (o *OpenSpeech) classifyCode(code int, msg string) error {
-	// 45xxxxxx 段为鉴权与配额类，具体码值随服务端演进，按段归类比逐个枚举稳
-	if code/1000000 == 45 {
+	switch {
+	case code == codeResourceNotGranted:
+		// 最容易被误读成「密钥错了」的一类：密钥有效，只是没被授权用这个模型。
+		// 报错必须点明该去开通授权，而不是让人反复核对密钥。
+		return model.Errf(model.CodeTTSAuthFailed,
+			"该 API Key 未获授权使用 %s（%d）：请在豆包语音控制台开通对应服务，"+
+				"并在「API Key 管理」里为这把 Key 勾选该资源。原始信息：%s",
+			o.ResourceID, code, msg)
+	case code/1000000 == 45:
+		// 45xxxxxx 段为鉴权与配额类，具体码值随服务端演进，按段归类比逐个枚举稳
 		return model.Errf(model.CodeTTSAuthFailed, "豆包语音鉴权或配额异常（%d）：%s", code, msg)
 	}
 	return model.Errf(model.CodeInternal, "豆包语音返回错误 %d：%s", code, msg)

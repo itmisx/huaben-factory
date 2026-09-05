@@ -114,8 +114,9 @@ func Fields() []Field {
 			Help:     "豆包语音控制台「API Key 管理」签发，与方舟 API Key 无关",
 			ShowWhen: map[string][]string{KeyTTSEngine: {"openspeech"}}},
 		{Key: KeyOpenSpeechResource, Group: "语音", Label: "模型版本", Type: "select",
-			Options:  []string{"seed-tts-2.0", "seed-icl-2.0"},
-			Help:     "seed-tts-2.0 用预置音色；seed-icl-2.0 用声音复刻得到的音色",
+			Options: []string{"seed-tts-2.0", "seed-icl-2.0"},
+			Help: "seed-tts-2.0 用预置音色；seed-icl-2.0 用声音复刻得到的音色。" +
+				"须在语音控制台开通对应服务并为该 API Key 授权，否则返回 45000030",
 			ShowWhen: map[string][]string{KeyTTSEngine: {"openspeech"}}},
 		{Key: KeyOpenSpeechVoice, Group: "语音", Label: "默认音色", Type: "str",
 			Help:     "角色未绑定音色时用它。权威列表见语音控制台的「音色库」",
@@ -162,7 +163,9 @@ func defaults() map[string]string {
 		KeyTextBackend: "deepseek", KeyDeepSeekModel: "deepseek-v4-flash",
 		KeyDeepSeekBaseURL: "https://api.deepseek.com", KeyDeepSeekTimeoutS: "180",
 
-		KeyImageBackend: "seedream", KeySeedreamModel: "doubao-seedream-3-0-t2i-250415",
+		// 默认取 5.0：与 2560×1440 的默认出图尺寸配套（5.0 有 ≥3,686,400 像素的下限）。
+		// 模型是否可用取决于账号开通情况，探针会把「模型不存在或无权访问」单独报出来。
+		KeyImageBackend: "seedream", KeySeedreamModel: "doubao-seedream-5-0-260128",
 		KeySeedreamBaseURL:   "https://ark.cn-beijing.volces.com/api/v3",
 		KeySeedreamImagePath: "/images/generations",
 		// 2560×1440：既满足 Seedream 5.0 的 ≥3,686,400 像素下限，
