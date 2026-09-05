@@ -73,16 +73,44 @@ export function goSettings() {
 // 后端错误统一是 AppError，Wails 把它 reject 过来时已是 {code, message}。
 // 这里只取 message：code 供需要分流的调用方自己读。
 
-export type Toast = { id: number; kind: 'err' | 'ok'; text: string }
+export type ToastAction = { label: string; run: () => void }
+export type Toast = { id: number; kind: 'err' | 'ok'; text: string; action?: ToastAction }
 export const toasts = ref<Toast[]>([])
 let toastSeq = 0
 
-export function toast(text: string, kind: 'err' | 'ok' = 'err') {
+export function dismissToast(id: number) {
+  toasts.value = toasts.value.filter((t) => t.id !== id)
+}
+
+export function toast(text: string, kind: 'err' | 'ok' = 'err', action?: ToastAction) {
   const id = ++toastSeq
-  toasts.value.push({ id, kind, text })
-  setTimeout(() => {
-    toasts.value = toasts.value.filter((t) => t.id !== id)
-  }, kind === 'err' ? 6000 : 3000)
+  toasts.value.push({ id, kind, text, action })
+  // 带动作的提示不自动消失：一闪而过的「去设置」等于没有
+  if (action) return
+  setTimeout(() => dismissToast(id), kind === 'err' ? 6000 : 3000)
+}
+
+/**
+ * 把后端错误码翻成「该怎么办」，而不只是「哪里错了」。
+ * 错误码是契约的一部分（internal/model/errors.go），前端据此分流。
+ */
+export function actionFor(code: string): ToastAction | undefined {
+  switch (code) {
+    case 'DEEPSEEK_KEY_INVALID':
+    case 'ARK_KEY_INVALID':
+    case 'TTS_AUTH_FAILED':
+    case 'FFMPEG_MISSING':
+      return { label: '去偏好设置', run: goSettings }
+    default:
+      // 欠费、限流、内容审核拒绝等：应用内没有可执行的下一步，
+      // 报错文案本身已说明该做什么，硬塞一个按钮反而误导
+      return undefined
+  }
+}
+
+/** attempt 的报错版本：带上可执行的动作。 */
+export function toastError(e: unknown) {
+  toast(errText(e), 'err', actionFor(errCode(e)))
 }
 
 export function errText(e: unknown): string {
@@ -106,7 +134,7 @@ export async function attempt<T>(fn: () => Promise<T>): Promise<T | null> {
   try {
     return await fn()
   } catch (e) {
-    toast(errText(e))
+    toastError(e)
     return null
   }
 }

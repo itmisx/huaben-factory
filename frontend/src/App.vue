@@ -10,7 +10,7 @@ import ProjectsView from './views/ProjectsView.vue'
 import StoriesView from './views/StoriesView.vue'
 import SettingsView from './views/SettingsView.vue'
 import WorkbenchView from './views/WorkbenchView.vue'
-import { nav, toasts, bootstrap } from './lib/store'
+import { nav, toasts, bootstrap, dismissToast } from './lib/store'
 import { dialog } from './lib/dialogs'
 
 onMounted(bootstrap)
@@ -37,7 +37,13 @@ onMounted(bootstrap)
     <StoryDeleteDialog v-else-if="dialog.kind === 'story-delete'" />
 
     <div class="toasts">
-      <div v-for="t in toasts" :key="t.id" class="toast" :class="t.kind">{{ t.text }}</div>
+      <div v-for="t in toasts" :key="t.id" class="toast" :class="t.kind">
+        <span class="msg">{{ t.text }}</span>
+        <template v-if="t.action">
+          <button class="act" @click="t.action.run(); dismissToast(t.id)">{{ t.action.label }}</button>
+          <button class="close" title="关闭" @click="dismissToast(t.id)">×</button>
+        </template>
+      </div>
     </div>
   </div>
 </template>
@@ -53,10 +59,23 @@ onMounted(bootstrap)
   display: flex; flex-direction: column; gap: 8px; align-items: flex-end;
 }
 .toast {
-  max-width: 420px; padding: 11px 14px; border-radius: var(--r-btn);
+  max-width: 440px; padding: 11px 14px; border-radius: var(--r-btn);
   font-size: 13px; line-height: 1.6;
   background: var(--card); border: 1px solid var(--line-hi);
+  display: flex; align-items: flex-start; gap: 10px;
 }
+.toast .msg { flex: 1; }
+.toast .act {
+  height: 24px; padding: 0 10px; flex: none; font-size: 12px;
+  background: transparent; border: 1px solid currentColor; color: inherit;
+  border-radius: var(--r-ctl);
+}
+.toast .act:hover { background: rgba(255, 255, 255, .08); }
+.toast .close {
+  height: 24px; width: 20px; padding: 0; flex: none; font-size: 15px; line-height: 1;
+  background: transparent; border: none; color: inherit; opacity: .6;
+}
+.toast .close:hover { opacity: 1; background: transparent; }
 .toast.err { background: var(--err-bg); border-color: var(--err-line); color: var(--err); }
 .toast.ok { background: var(--ok-bg); border-color: var(--ok-line); color: var(--ok); }
 </style>

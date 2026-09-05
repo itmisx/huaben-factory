@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
+import Modal from '../components/Modal.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import StatusDot from '../components/StatusDot.vue'
 import StepInfo from '../components/steps/StepInfo.vue'
@@ -8,9 +9,10 @@ import StepImage from '../components/steps/StepImage.vue'
 import StepAudio from '../components/steps/StepAudio.vue'
 import StepTiming from '../components/steps/StepTiming.vue'
 import StepCompose from '../components/steps/StepCompose.vue'
-import { StoryService } from '../../bindings/huaben-factory/internal/services'
+import { ConfigService, StoryService } from '../../bindings/huaben-factory/internal/services'
+import type { Ready } from '../../bindings/huaben-factory/internal/orchestr/models'
 import { STAGE_LABEL, STAGE_ORDER, stageTone, storyStatus } from '../lib/format'
-import { nav, goProjects, goStories, project, attempt } from '../lib/store'
+import { nav, goProjects, goStories, project, attempt, toast } from '../lib/store'
 import { story, openStory, detach, boundStory, lastError, composeProgress } from '../lib/workbench'
 
 // 步骤 0 是基本信息——它不是流水线阶段，没有状态，只是同一条导航上的第一站。
@@ -69,13 +71,48 @@ const running = computed(() =>
 const runningStage = computed(() =>
   STAGE_ORDER.find((n) => stages.value[n] === 'running') ?? '')
 
+// 「运行到成片」会把整条流水线跑完，逐格出图与逐句配音都按量计费，
+// 所以先确认；「运行到本步」只跑一步，代价可控，不打断。
+const confirming = ref(false)
+const ready = ref<Ready | null>(null)
+
+/** 本次将要执行的阶段。空 stages 表示从第一个未完成阶段跑到成片。 */
+const pendingStages = computed(() => {
+  const from = STAGE_ORDER.indexOf(story.value?.firstIncomplete ?? '')
+  return from >= 0 ? STAGE_ORDER.slice(from) : STAGE_ORDER
+})
+
+/** 将跑的阶段里，有哪些通道还没就绪——在花钱之前就说清楚。 */
+const CHANNEL_OF: Record<string, keyof Ready> = {
+  storyboard: 'text', image: 'image', audio: 'tts', compose: 'compose',
+}
+const blocked = computed(() => {
+  const r = ready.value
+  if (!r) return []
+  return pendingStages.value.filter((n) => {
+    const ch = CHANNEL_OF[n]
+    return ch && !r[ch]
+  })
+})
+
+async function askRun() {
+  if (!story.value || running.value) return
+  ready.value = (await attempt(() => ConfigService.Load()))?.ready ?? null
+  confirming.value = true
+}
+
 async function run(toEnd: boolean) {
   const s = story.value
   if (!s || running.value) return
   const stages = toEnd ? [] : [currentStage.value || s.firstIncomplete]
-  await attempt(() => StoryService.Run(s.projectId, s.storyId, {
+  const r = await attempt(() => StoryService.Run(s.projectId, s.storyId, {
     stages, panels: [], lines: [], force: false,
   }))
+  // attempt 失败时已带可执行动作提示，这里只报成功——
+  // 首个阶段要跑几十秒，不给个回执就分不清「开始了」和「没反应」
+  if (r !== null) {
+    toast(toEnd ? '已开始运行，将跑到成片' : `已开始运行：${STAGE_LABEL[currentStage.value] ?? ''}`, 'ok')
+  }
 }
 
 async function cancel() {
@@ -97,7 +134,7 @@ async function cancel() {
         <button v-if="running" class="danger" @click="cancel">中止运行</button>
         <template v-else>
           <button :disabled="step === 0" @click="run(false)">运行到本步</button>
-          <button class="primary" @click="run(true)">运行到成片</button>
+          <button class="primary" @click="askRun">运行到成片</button>
         </template>
       </div>
     </header>
@@ -120,6 +157,27 @@ async function cancel() {
         {{ STAGE_ORDER[step] ? `需先完成${STAGE_LABEL[STAGE_ORDER[step - 1]] ?? '前置步骤'}` : '' }}
       </p>
     </nav>
+
+    <Modal v-if="confirming" title="运行到成片" @close="confirming = false">
+      <p class="sub">将依次执行以下步骤，直到产出成片：</p>
+      <ol class="plan">
+        <li v-for="n in pendingStages" :key="n">
+          <span>{{ STAGE_LABEL[n] }}</span>
+          <span v-if="blocked.includes(n)" class="badge err">通道未就绪</span>
+        </li>
+      </ol>
+      <p class="note warn-line">
+        剧本、出图、配音均调用在线服务并按量计费；十格上下的一话通常需要数分钟。
+      </p>
+      <p v-if="blocked.length" class="note err-line">
+        未就绪的步骤会失败，其余步骤仍会照常执行。可先去偏好设置补齐凭据。
+      </p>
+
+      <template #actions>
+        <button class="ghost" @click="confirming = false">取消</button>
+        <button class="primary" @click="confirming = false; run(true)">开始运行</button>
+      </template>
+    </Modal>
 
     <main class="body">
       <StepInfo v-if="step === 0" />
@@ -201,4 +259,9 @@ async function cancel() {
 }
 .status .state { color: var(--fg-2); }
 .err-text { color: var(--err); margin-left: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.plan { margin: 12px 0 0; padding-left: 20px; }
+.plan li { margin: 6px 0; display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.warn-line { margin: 16px 0 0; line-height: 1.7; }
+.err-line { margin: 8px 0 0; line-height: 1.7; color: var(--warn); }
 </style>
