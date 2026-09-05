@@ -10,6 +10,7 @@ import (
 
 	"huaben-factory/internal/model"
 	"huaben-factory/internal/orchestr"
+	tts "huaben-factory/internal/provider/tts"
 	"huaben-factory/internal/store"
 )
 
@@ -340,3 +341,7 @@ func (s *StoryService) RevealArtifact(projectID, storyID, rel string) error {
 	}
 	return NewSystemServiceLazy(s.deps).RevealInFolder(full)
 }
+
+// Voices 返回可选音色目录，供角色页做下拉手动改。
+// 自动选出的那把不一定次次贴切，得让人一眼看到候选并换掉。
+func (s *StoryService) Voices() []tts.VoiceInfo { return tts.Catalog() }

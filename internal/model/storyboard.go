@@ -39,9 +39,15 @@ type Character struct {
 	Name         string `json:"name"`
 	AppearanceCN string `json:"appearance_cn"`
 	AppearanceEN string `json:"appearance_en"`
-	VoiceID      string `json:"voice_id,omitempty"`  // 在线音色标识，第③步绑定
-	VoiceRef     string `json:"voice_ref,omitempty"` // 旧数据的本地参考音频；仅 local_http 通道使用
-	ImageRef     string `json:"image_ref,omitempty"` // input/<id>.png 定妆图
+	// 择音线索：由编剧随角色一并给出，用于从预置音色目录里自动选一把。
+	// 存的是「线索」而非音色——目录会换、匹配规则会调，但角色的性别年龄气质不变。
+	Gender  string `json:"gender,omitempty"`  // 男 | 女
+	Age     string `json:"age,omitempty"`     // 儿童 | 少年 | 青年 | 中年 | 老年
+	Persona string `json:"persona,omitempty"` // 气质关键词，如「活泼 好奇」
+
+	VoiceID  string `json:"voice_id,omitempty"`  // 在线音色标识，第③步绑定
+	VoiceRef string `json:"voice_ref,omitempty"` // 旧数据的本地参考音频；仅 local_http 通道使用
+	ImageRef string `json:"image_ref,omitempty"` // input/<id>.png 定妆图
 }
 
 const (

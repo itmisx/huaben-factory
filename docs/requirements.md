@@ -226,6 +226,8 @@
 
 | 编号 | 需求 | 优先级 |
 |---|---|---|
+| FR-4.0 | **角色音色自动匹配**：编剧随角色产出择音线索（`gender` / `age` / `persona`），分镜产出后即从内置音色目录自动各配一把。同片角色之间不重复、且避开旁白音色——两个角色同声，观众分不清谁在说话。已手动绑定的不覆盖，自动只做兜底 | P0 |
+| FR-4.0b | 音色目录取自官方「豆包语音合成模型 2.0 音色列表」，ID 逐条核对后内置；完整目录（181 个中文音色）需经控制台 `ListSpeakers` 拉取，那要另配火山引擎 AK/SK，内置精选表让自动选音零额外凭据即可工作 | P1 |
 | FR-4.1 | 默认引擎 = 豆包语音 `openspeech`（单向流式 HTTP，凭据 `openspeech_api_key`，模型版本 `seed-tts-2.0`）；备选 `ark_realtime`（边缘网关 WebSocket，凭据 `ark_gateway_key`）。Provider 层抽象，设置页可切换引擎，三套凭据互不相通 | P0 |
 | FR-4.1b | **连接复用**：一条 WebSocket 连接按 `input_text.append → input_text.done → response.audio.delta* → response.audio.done` 顺序合成多句，一次 run 复用一条连接，不逐句重连 | P0 |
 | FR-4.1c | 连接健壮性：会话中断/超时自动重连并从未完成的句子续合成；连接失败降级为逐句重建连接 | P0 |

@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { StoryService } from '../../../bindings/huaben-factory/internal/services'
+import type { VoiceInfo } from '../../../bindings/huaben-factory/internal/provider/tts/models'
+import { attempt } from '../../lib/store'
 import { story, artifactURL } from '../../lib/workbench'
 import { seconds } from '../../lib/format'
 
@@ -71,6 +74,19 @@ function appearsIn(id: string): string[] {
 /** 本格台词总字数。目标时长按每秒 4–5 字反推，字数是审稿时最直接的标尺。 */
 function charCount(p: { lines?: { text: string }[] | null }): number {
   return (p.lines ?? []).reduce((n, l) => n + [...l.text].length, 0)
+}
+
+// 音色目录：角色页显示音色名而非裸 ID——「zh_male_ruyaqingnian_uranus_bigtts」
+// 对人不构成信息，「儒雅青年 · 男 · 青年」才是。
+const voices = ref<VoiceInfo[]>([])
+onMounted(async () => {
+  voices.value = (await attempt(() => StoryService.Voices())) ?? []
+})
+
+function voiceLabel(id?: string): string {
+  if (!id) return ''
+  const v = voices.value.find((x) => x.id === id)
+  return v ? `${v.name} · ${v.gender} · ${v.age}` : id
 }
 
 function charLines(id: string): number {
@@ -184,9 +200,18 @@ function charLines(id: string): number {
             <h3>{{ currentChar.name }}</h3>
             <p class="note mono">{{ currentChar.id }}</p>
             <p class="note">出场 {{ appearsIn(currentChar.id).length }} 格 · {{ charLines(currentChar.id) }} 句</p>
-            <span v-if="currentChar.voice_id" class="badge idle mono">{{ currentChar.voice_id }}</span>
+            <span v-if="currentChar.voice_id" class="badge idle" :title="currentChar.voice_id">
+              {{ voiceLabel(currentChar.voice_id) }}
+            </span>
             <span v-else class="badge idle">用默认音色</span>
           </div>
+        </div>
+
+        <div v-if="currentChar.gender || currentChar.persona" class="hints mt">
+          <span class="note">择音线索</span>
+          <span v-if="currentChar.gender" class="chip">{{ currentChar.gender }}</span>
+          <span v-if="currentChar.age" class="chip">{{ currentChar.age }}</span>
+          <span v-if="currentChar.persona" class="chip">{{ currentChar.persona }}</span>
         </div>
 
         <label class="field mt">
@@ -288,6 +313,7 @@ function charLines(id: string): number {
 .line .badge { flex: none; }
 .line p { margin: 1px 0 0; font-size: 13px; line-height: 1.6; }
 
+.hints { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 .chips { display: flex; gap: 5px; flex-wrap: wrap; }
 .chip {
   font-size: 11px; color: var(--fg-3);

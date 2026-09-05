@@ -59,7 +59,10 @@ func buildSystemPrompt(style, lang string) string {
    ` + StyleAnchor(style, lang) + `
 4. 画面内禁止出现文字：每格 visual_prompt_en 末尾必须附加 "` + Negative(lang) + `"。
    白板漫画的文字全部由字幕层呈现。
-5. 角色由你根据命题自行设定并写入 characters[]，每个角色给出 appearance_cn 与 appearance_en。
+5. 角色由你根据命题自行设定并写入 characters[]，每个角色给出 appearance_cn 与 appearance_en，
+   并给出择音线索：gender（男/女）、age（儿童/少年/青年/中年/老年）、
+   persona（气质关键词，2–4 个词，如"活泼 好奇 稚嫩"）。拟人化的物件也要给，
+   按它在片中的性格定，不要留空——留空则只能退回默认音色，一片里的角色会同声。
    凡出场角色，其 appearance_en 必须在该格 visual_prompt_en 中逐字复用，不得改写——
    这是保证跨格形象一致的唯一手段。
 6. 每格 lines ≤ 3 句，单句 ≤ 40 字；数字用中文读法（"2025年"→"二零二五年"）。
@@ -69,7 +72,8 @@ func buildSystemPrompt(style, lang string) string {
 只输出 JSON，不要任何解释文字。JSON 结构：
 {
   "title": "标题",
-  "characters": [{"id":"英文小写id","name":"中文名","appearance_cn":"中文形象描述","appearance_en":"english appearance"}],
+  "characters": [{"id":"英文小写id","name":"中文名","appearance_cn":"中文形象描述","appearance_en":"形象锚点",
+                  "gender":"男|女","age":"儿童|少年|青年|中年|老年","persona":"气质关键词"}],
   "panels": [{
     "panel_id": "p01",
     "scene": "场景名",
@@ -212,6 +216,9 @@ type rawStoryboard struct {
 		Name         string `json:"name"`
 		AppearanceCN string `json:"appearance_cn"`
 		AppearanceEN string `json:"appearance_en"`
+		Gender       string `json:"gender"`
+		Age          string `json:"age"`
+		Persona      string `json:"persona"`
 	} `json:"characters"`
 	Panels []struct {
 		PanelID        string `json:"panel_id"`
@@ -259,6 +266,7 @@ func parseAndValidate(raw string, in Input) (*model.Storyboard, error) {
 		charIDs[c.ID] = c.AppearanceEN
 		sb.Characters = append(sb.Characters, model.Character{
 			ID: c.ID, Name: c.Name, AppearanceCN: c.AppearanceCN, AppearanceEN: c.AppearanceEN,
+			Gender: c.Gender, Age: c.Age, Persona: c.Persona,
 		})
 	}
 

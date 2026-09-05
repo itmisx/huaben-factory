@@ -288,8 +288,43 @@ func (r *Runner) runStoryboard(ctx context.Context, st *model.Story) error {
 	if st.Title != "" {
 		sb.Title = st.Title
 	}
+	assignVoices(sb, r.providers().TTSVoice)
 	st.Storyboard = sb
 	return nil
+}
+
+// assignVoices 依角色的择音线索，从预置目录里各配一把音色。
+//
+// 在分镜产出后就定，而不是等到配音那一步：角色页随即能看到并手动改，
+// 不必先跑一遍配音才知道选了谁。已手动绑定过的角色不动——自动只做兜底。
+//
+// 旁白占用配置里的默认音色，并从候选池中排除，免得某个角色和旁白同声。
+func assignVoices(sb *model.Storyboard, narrator string) {
+	if sb == nil {
+		return
+	}
+	used := map[string]bool{}
+	if narrator != "" {
+		used[narrator] = true
+	}
+	for i := range sb.Characters {
+		if sb.Characters[i].VoiceID != "" {
+			used[sb.Characters[i].VoiceID] = true
+		}
+	}
+	for i := range sb.Characters {
+		c := &sb.Characters[i]
+		if c.VoiceID != "" {
+			continue
+		}
+		v := ttsprov.Pick(ttsprov.Hint{
+			Gender:  c.Gender,
+			Age:     c.Age,
+			Persona: c.Persona + " " + c.AppearanceCN,
+		}, used, c.ID)
+		c.VoiceID = v.ID
+		used[v.ID] = true
+	}
 }
 
 func (r *Runner) runImage(ctx context.Context, st *model.Story, dir string, only []string) error {
