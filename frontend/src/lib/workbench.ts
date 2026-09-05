@@ -87,6 +87,14 @@ function attach(storyId: string) {
     switch (d.type) {
       case 'stage':
         if (story.value?.stages) story.value.stages[d.stage] = d.state
+        // 新的一轮开始，就抹掉上一轮的报错。
+        //
+        // 收口放在这里而不是各个发起处：运行到成片、单步重跑、单格重绘、
+        // 单句重录都要先把某个阶段置为 running 才动手，挂在四个调用点上迟早漏掉一个。
+        //
+        // 先前只有 openStory 会清，于是报错一旦出现就一直挂在状态栏：改完重跑、
+        // 这一轮明明成功了，那行红字还在，看不出到底修好没有。
+        if (d.state === StageState.StageRunning) lastError.value = ''
         // 阶段收尾时补拉一次：产物路径与派生字段只有后端算得准
         if (d.state === StageState.StageDone || d.state === StageState.StageFailed) void reload()
         break
