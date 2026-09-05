@@ -1,0 +1,174 @@
+package text
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"huaben-factory/internal/model"
+)
+
+// 这批用例是本项目第一次给 Provider 的失败路径做自动化覆盖。
+// 此前 internal/provider/text 只有 live 测试（需真实 Key、CI 不跑），
+// 401/429/5xx/超时/截断这些分支一条都没被验证过。
+
+// fastBackoff 把退避基数压到 1ms，否则光等退避就要几十秒。
+func fastBackoff(t *testing.T) {
+	t.Helper()
+	old := backoffBase
+	backoffBase = time.Millisecond
+	t.Cleanup(func() { backoffBase = old })
+}
+
+func testInput() Input {
+	return Input{Topic: "熊猫为什么有黑白颜色", DurationTargetS: 30,
+		Style: model.StyleColor, Lang: model.PromptLangZH}
+}
+
+// validBody 造一份能通过校验的响应。
+func validBody(t *testing.T, in Input) string {
+	t.Helper()
+	anchor, neg := StyleAnchor(in.Style, in.Lang), Negative(in.Lang)
+	app := "圆滚滚的白色熊猫身体"
+	sb := map[string]any{
+		"title": "熊猫", "characters": []any{
+			map[string]any{"id": "xiaomo", "name": "小墨", "appearance_cn": app, "appearance_en": app},
+		},
+		"panels": []any{map[string]any{
+			"panel_id": "p01", "scene": "竹林",
+			"visual_prompt_en": anchor + " 小墨蹲在竹林间，" + app + "。" + neg,
+			"lines":            []any{map[string]any{"speaker": "narrator", "text": "竹林的清早。"}},
+		}},
+	}
+	raw, err := json.Marshal(sb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _ := json.Marshal(map[string]any{
+		"choices": []any{map[string]any{
+			"message": map[string]any{"content": string(raw)}, "finish_reason": "stop"}},
+	})
+	return string(out)
+}
+
+// srv 起一个假 DeepSeek，h 决定每次请求的响应；返回 provider 与请求计数器。
+func srv(t *testing.T, h func(w http.ResponseWriter, r *http.Request, n int)) (*DeepSeek, *int) {
+	t.Helper()
+	n := 0
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n++
+		h(w, r, n)
+	}))
+	t.Cleanup(s.Close)
+	return NewDeepSeek("sk-test", s.URL, "test-model", 5), &n
+}
+
+func TestDeepSeek_429后重试成功(t *testing.T) {
+	fastBackoff(t)
+	in := testInput()
+	d, calls := srv(t, func(w http.ResponseWriter, r *http.Request, n int) {
+		if n == 1 {
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		io.WriteString(w, validBody(t, in))
+	})
+	if _, err := d.GenerateStoryboard(context.Background(), in); err != nil {
+		t.Fatalf("限流后应重试成功，实得：%v", err)
+	}
+	if *calls != 2 {
+		t.Errorf("请求 %d 次，期望 2", *calls)
+	}
+}
+
+func TestDeepSeek_凭据无效只请求一次(t *testing.T) {
+	fastBackoff(t)
+	d, calls := srv(t, func(w http.ResponseWriter, r *http.Request, n int) {
+		w.WriteHeader(http.StatusUnauthorized)
+	})
+	_, err := d.GenerateStoryboard(context.Background(), testInput())
+	if model.CodeOf(err) != model.CodeDeepSeekKeyInvalid {
+		t.Errorf("错误码 = %s，期望 %s", model.CodeOf(err), model.CodeDeepSeekKeyInvalid)
+	}
+	// 不可重试的错误必须立刻停：重试只会重复失败
+	if *calls != 1 {
+		t.Errorf("请求 %d 次，凭据无效必须只请求 1 次", *calls)
+	}
+}
+
+func TestDeepSeek_服务端5xx会重试且有上限(t *testing.T) {
+	fastBackoff(t)
+	d, calls := srv(t, func(w http.ResponseWriter, r *http.Request, n int) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	})
+	_, err := d.GenerateStoryboard(context.Background(), testInput())
+	if err == nil {
+		t.Fatal("恒 503 应当最终失败")
+	}
+	// 5xx 此前被压成 CodeInternal（不可重试），一击致命
+	if model.CodeOf(err) != model.CodeNetworkUnreachable {
+		t.Errorf("错误码 = %s，期望可重试的 %s", model.CodeOf(err), model.CodeNetworkUnreachable)
+	}
+	if *calls != maxCalls {
+		t.Errorf("请求 %d 次，期望用满 %d 次预算", *calls, maxCalls)
+	}
+}
+
+func TestDeepSeek_超时不再误报为无法连接(t *testing.T) {
+	fastBackoff(t)
+	// t.Cleanup 后进先出：srv 的 Close 会等未完成的请求，因此解除阻塞的
+	// close(block) 必须注册在它之后，否则关服务时死锁。
+	block := make(chan struct{})
+	d, _ := srv(t, func(w http.ResponseWriter, r *http.Request, n int) { <-block })
+	t.Cleanup(func() { close(block) })
+	d.Timeout = 50 * time.Millisecond
+
+	_, err := d.GenerateStoryboard(context.Background(), testInput())
+	if err == nil {
+		t.Fatal("应当超时")
+	}
+	// 此前 http.Client.Timeout 触发时 ctx.Err() 为 nil，一律报「无法连接」，
+	// 把「等太久」误诊成「网络不通」
+	if !strings.Contains(err.Error(), "超时") {
+		t.Errorf("错误文案未点明超时：%v", err)
+	}
+}
+
+func TestDeepSeek_请求体带上必要字段(t *testing.T) {
+	fastBackoff(t)
+	in := testInput()
+	var body map[string]any
+	d, _ := srv(t, func(w http.ResponseWriter, r *http.Request, n int) {
+		raw, _ := io.ReadAll(r.Body)
+		json.Unmarshal(raw, &body)
+		io.WriteString(w, validBody(t, in))
+	})
+	if _, err := d.GenerateStoryboard(context.Background(), in); err != nil {
+		t.Fatal(err)
+	}
+	if body["response_format"] == nil {
+		t.Error("缺少 response_format，模型可能不返回严格 JSON")
+	}
+}
+
+func TestDeepSeek_取消立即返回(t *testing.T) {
+	fastBackoff(t)
+	block := make(chan struct{})
+	d, _ := srv(t, func(w http.ResponseWriter, r *http.Request, n int) { <-block })
+	t.Cleanup(func() { close(block) })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() { time.Sleep(30 * time.Millisecond); cancel() }()
+	done := make(chan struct{})
+	go func() { d.GenerateStoryboard(ctx, testInput()); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("取消后没有及时返回")
+	}
+}

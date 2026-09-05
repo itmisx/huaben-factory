@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -31,11 +33,35 @@ func NewDeepSeek(apiKey, baseURL, mdl string, timeoutS int) *DeepSeek {
 	return &DeepSeek{
 		APIKey: apiKey, BaseURL: strings.TrimRight(baseURL, "/"), Model: mdl,
 		Timeout: time.Duration(timeoutS) * time.Second,
-		client:  &http.Client{Timeout: time.Duration(timeoutS) * time.Second},
+		// 不设 http.Client.Timeout：它是「每请求」的，加上重试后总时长会成倍放大，
+		// 而且触发时 ctx.Err() 为 nil，会被误判成「无法连接」。
+		// 改由每次尝试自己套 context 超时，超时天然带 ctx.Err()，分类更干净。
+		client: &http.Client{},
 	}
 }
 
 func (d *DeepSeek) ID() string { return "deepseek" }
+
+const (
+	// maxCalls 是一次编剧允许的总调用次数，传输重试与校验修正共用这一个预算。
+	maxCalls = 6
+	// maxFixRounds 是把错误清单拼回对话让模型自我修正的轮数（PRD FR-2.7）。
+	maxFixRounds = 2
+	// maxStoryboardBudget 是总时长硬上限，防止「重试 × 单次超时」把等待拖到十几分钟。
+	maxStoryboardBudget = 10 * time.Minute
+)
+
+// backoffBase 做成变量而非常量，同包测试可直接调小；不做成配置项——
+// 单人桌面工具不值得为退避基数暴露一个用户看不懂的旋钮。
+var backoffBase = time.Second
+
+func backoff(attempt int) time.Duration {
+	d := backoffBase << attempt
+	if max := 30 * time.Second; d > max {
+		d = max
+	}
+	return d
+}
 
 // buildSystemPrompt 按风格档拼系统提示词。
 //
@@ -112,27 +138,61 @@ func (d *DeepSeek) GenerateStoryboard(ctx context.Context, in Input) (*model.Sto
 	}
 	user := buildUserPrompt(in)
 
-	// 校验失败时把错误清单拼回对话重试，最多 2 次（PRD FR-2.7）
-	var lastErr error
+	// 总预算。加了传输层重试就必须同时封顶，否则最坏是 maxCalls × 单次超时，
+	// 期间界面没有任何反馈——那比失败更难受。
+	budget := 3 * d.Timeout
+	if budget > maxStoryboardBudget {
+		budget = maxStoryboardBudget
+	}
+	ctx, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
+
 	msgs := []chatMsg{
 		{Role: "system", Content: buildSystemPrompt(in.Style, in.Lang)},
 		{Role: "user", Content: user},
 	}
-	for attempt := 0; attempt < 3; attempt++ {
+
+	// 两种重试共用一个调用预算，避免「传输 4 次 × 校验 3 轮 = 12 次」的乘法爆炸。
+	// 传输重试不消耗校验轮次：网络抖动不是模型的错，不该占用它修正格式的机会。
+	var lastErr error
+	fixes := 0
+	for call := 0; call < maxCalls; call++ {
 		raw, err := d.chat(ctx, msgs)
 		if err != nil {
-			return nil, err
+			lastErr = err
+			ae, ok := err.(*model.AppError)
+			if !ok || !ae.Retryable() || ctx.Err() != nil {
+				return nil, err // 凭据无效、内容被拒、总预算耗尽：重试只会重复失败
+			}
+			if in.OnRetry != nil {
+				in.OnRetry(call+1, err.Error())
+			}
+			select {
+			case <-time.After(backoff(call)):
+			case <-ctx.Done():
+				return nil, model.Wrap(lastErr, model.CodeNetworkUnreachable, "编剧超时")
+			}
+			continue
 		}
+
 		sb, verr := parseAndValidate(raw, in)
 		if verr == nil {
 			return sb, nil
 		}
 		lastErr = verr
+		if fixes >= maxFixRounds {
+			break
+		}
+		fixes++
 		msgs = append(msgs,
 			chatMsg{Role: "assistant", Content: raw},
 			chatMsg{Role: "user", Content: "上次输出不符合要求，请修正后重新输出完整 JSON：\n" + verr.Error()})
 	}
-	return nil, model.Wrap(lastErr, model.CodeSchemaInvalid, "编剧输出经 2 次重试仍不合规")
+	if ae, ok := lastErr.(*model.AppError); ok {
+		return nil, ae
+	}
+	return nil, model.Wrap(lastErr, model.CodeSchemaInvalid,
+		"编剧输出经 %d 次修正仍不合规", maxFixRounds)
 }
 
 func buildUserPrompt(in Input) string {
@@ -161,6 +221,9 @@ func buildUserPrompt(in Input) string {
 }
 
 func (d *DeepSeek) chat(ctx context.Context, msgs []chatMsg) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, d.Timeout)
+	defer cancel()
+
 	body, _ := json.Marshal(chatReq{
 		Model: d.Model, Messages: msgs,
 		ResponseFormat: map[string]any{"type": "json_object"},
@@ -176,7 +239,14 @@ func (d *DeepSeek) chat(ctx context.Context, msgs []chatMsg) (string, error) {
 
 	resp, err := d.client.Do(req)
 	if err != nil {
-		if ctx.Err() != nil {
+		// 超时与断网要分开说。此前二者都报「无法连接 DeepSeek」，
+		// 把「等了 180 秒没等到」误诊成「网络不通」，排查方向直接跑偏。
+		var ne net.Error
+		if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()) {
+			return "", model.Wrap(err, model.CodeNetworkUnreachable,
+				"DeepSeek 响应超时（超过 %s）", d.Timeout)
+		}
+		if errors.Is(err, context.Canceled) {
 			return "", ctx.Err()
 		}
 		return "", model.Wrap(err, model.CodeNetworkUnreachable, "无法连接 DeepSeek")
@@ -189,6 +259,11 @@ func (d *DeepSeek) chat(ctx context.Context, msgs []chatMsg) (string, error) {
 		return "", model.Errf(model.CodeDeepSeekKeyInvalid, "DeepSeek 凭据无效或已过期")
 	case resp.StatusCode == http.StatusTooManyRequests:
 		return "", model.Errf(model.CodeRateLimit, "DeepSeek 触发限流")
+	case resp.StatusCode >= 500:
+		// 服务端错误值得重试。此前压成 CodeInternal（Retryable 为 false），
+		// 于是 DeepSeek 高峰期的 503 会让整步一击毙命。
+		return "", model.Errf(model.CodeNetworkUnreachable, "DeepSeek 服务端错误 %d：%s",
+			resp.StatusCode, truncate(string(data), 200))
 	case resp.StatusCode >= 400:
 		return "", model.Errf(model.CodeInternal, "DeepSeek 返回 %d：%s",
 			resp.StatusCode, truncate(string(data), 200))

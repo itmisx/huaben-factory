@@ -19,6 +19,10 @@ type Input struct {
 	// 英文原是本地 SDXL 的硬约束——其文本编码器 CLIP 只认英文且只吃 77 个 token。
 	// 本项目不用本地模型，Seedream 官方明确支持中英文提示词，英文因此不再是必需。
 	Lang string
+
+	// OnRetry 在退避重试前回调，形态与 imageprov.Request.OnRetry 一致。
+	// 编剧是整条流水线里最长的一步，退避几秒时界面不该是全静止的。可为 nil。
+	OnRetry func(attempt int, reason string)
 }
 
 type Provider interface {
