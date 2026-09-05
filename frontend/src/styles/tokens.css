@@ -14,6 +14,9 @@
   --fg-dis: #39414F;      /* 禁用态：必须与 --fg-3 明显区分 */
 
   --accent: #E5484D;
+  /* 系统标题栏已与应用合并（仅 macOS）：左上角要给红黄绿三个按钮让出的高度。
+     其他平台仍是原生标题栏，此处为 0，不留多余空白。 */
+  --titlebar-inset: 0px;
   --accent-hi: #F0605F;
   --accent-bg: #2B1418;
   --accent-line: #5A2429;
@@ -130,3 +133,6 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--l
 ::-webkit-scrollbar-thumb { background: var(--line-hi); border-radius: 5px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--fg-dis); }
 ::-webkit-scrollbar-track { background: transparent; }
+
+/* macOS：MacTitleBarHiddenInset 下三个窗口按钮居中于约 y=24，需要这条空带 */
+:root[data-os="mac"] { --titlebar-inset: 30px; }

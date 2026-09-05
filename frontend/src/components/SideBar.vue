@@ -44,6 +44,10 @@ function ep(n: number) {
 
 <template>
   <aside>
+    <!-- 合并系统标题栏后腾出的空带：左上角放红黄绿三个按钮，整条同时可拖窗。
+         做成独立元素而不是给 .brand 加 padding——品牌区本身可点（回到项目列表），
+         既能点又能拖会互相干扰。非 macOS 上高度为 0，等于不存在。 -->
+    <div class="titlebar-drag" />
     <div class="brand" @click="goProjects">
       <div class="mark">话</div>
       <div>
@@ -131,6 +135,11 @@ function ep(n: number) {
 </template>
 
 <style scoped>
+.titlebar-drag {
+  height: var(--titlebar-inset); flex: none;
+  --wails-draggable: drag;
+}
+
 aside {
   width: var(--sidebar); flex: none;
   background: var(--surface); border-right: 1px solid var(--line);

@@ -248,7 +248,11 @@ async function cancel() {
   height: var(--topbar); flex: none;
   display: flex; align-items: center; justify-content: space-between;
   padding: 0 24px; border-bottom: 1px solid var(--line); background: var(--surface);
+  /* 系统标题栏没了，顶栏顺带充当拖动区。--wails-draggable 会继承，
+     因此面包屑与按钮必须逐个声明 no-drag，否则点它们变成拖窗口。 */
+  --wails-draggable: drag;
 }
+.top a, .top b, .top button, .top .badge { --wails-draggable: no-drag; }
 .crumbs { display: flex; align-items: center; gap: 9px; font-size: 14px; }
 .crumbs a { color: var(--fg-2); cursor: pointer; }
 .crumbs a:hover { color: var(--fg); }

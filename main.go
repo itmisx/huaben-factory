@@ -82,6 +82,12 @@ func main() {
 		MinWidth:  1100,
 		MinHeight: 720,
 		URL:       "/",
+		Mac: application.MacWindow{
+			// 与系统标题栏合并：内容铺满整个窗口，只留下左上角的红黄绿三个按钮。
+			// 前端据此在侧栏顶部让出一条 var(--titlebar-inset) 的空带给它们，
+			// 那条带子同时是拖动区——标题栏没了，窗口总得有地方能拖。
+			TitleBar: application.MacTitleBarHiddenInset,
+		},
 	})
 
 	if err := app.Run(); err != nil {
