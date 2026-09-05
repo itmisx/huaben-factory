@@ -32,6 +32,9 @@ const (
 	KeyArkTTSURL   = "ark_tts_base_url"
 	KeyArkTTSModel = "ark_tts_model"
 
+	KeyOpenSpeechURL      = "openspeech_base_url"
+	KeyOpenSpeechResource = "openspeech_resource_id"
+
 	KeyFfmpegPath   = "ffmpeg_path"
 	KeyBurnSubtitle = "burn_subtitles"
 	KeyRenderFPS    = "render_fps"
@@ -45,8 +48,9 @@ const (
 // 密钥键。这些值不进 settings.json。
 const (
 	SecretDeepSeekKey = "deepseek_api_key"
-	SecretArkKey      = "ark_api_key"     // 仅生图（ark.cn-beijing.volces.com）
-	SecretArkGateway  = "ark_gateway_key" // 仅语音（ai-gateway.vei.volces.com），与上者是两套凭据
+	SecretArkKey      = "ark_api_key"        // 仅生图（ark.cn-beijing.volces.com）
+	SecretArkGateway  = "ark_gateway_key"    // 方舟边缘网关语音，需在网关控制台单独签发并绑定模型
+	SecretOpenSpeech  = "openspeech_api_key" // 豆包语音控制台 > API Key 管理，单独一把
 )
 
 // Field 是配置项的元数据，前端据此动态渲染表单，
@@ -98,14 +102,25 @@ func Fields() []Field {
 
 		// ── 语音 ──
 		{Key: KeyTTSEngine, Group: "语音", Label: "语音引擎", Type: "select",
-			Options: []string{"ark_realtime", "fake"},
-			Help:    "ark_realtime 走边缘大模型网关，凭据独立于方舟 API Key"},
+			Options: []string{"openspeech", "ark_realtime", "fake"},
+			Help: "openspeech 走豆包语音的单向流式 HTTP，只需一把 API Key；" +
+				"ark_realtime 走方舟边缘网关的 WebSocket，需另行签发网关密钥"},
+		{Key: SecretOpenSpeech, Group: "语音", Label: "豆包语音 API Key", Type: "secret",
+			Help:     "豆包语音控制台「API Key 管理」签发，与方舟 API Key 无关",
+			ShowWhen: map[string][]string{KeyTTSEngine: {"openspeech"}}},
+		{Key: KeyOpenSpeechResource, Group: "语音", Label: "模型版本", Type: "select",
+			Options:  []string{"seed-tts-2.0", "seed-icl-2.0"},
+			Help:     "seed-tts-2.0 用预置音色；seed-icl-2.0 用声音复刻得到的音色",
+			ShowWhen: map[string][]string{KeyTTSEngine: {"openspeech"}}},
+		{Key: KeyOpenSpeechURL, Group: "语音", Label: "接入地址", Type: "str",
+			ShowWhen: map[string][]string{KeyTTSEngine: {"openspeech"}}},
 		{Key: SecretArkGateway, Group: "语音", Label: "网关访问密钥", Type: "secret",
 			Help: "火山引擎「边缘大模型网关」控制台签发，需在该密钥上绑定 Doubao-语音合成模型。" +
 				"方舟 API Key 在此网关无效（返回 30070102）",
 			ShowWhen: map[string][]string{KeyTTSEngine: {"ark_realtime"}}},
 		{Key: KeyTTSVoice, Group: "语音", Label: "默认音色", Type: "str",
-			ShowWhen: map[string][]string{KeyTTSEngine: {"ark_realtime"}}},
+			Help:     "权威列表见语音控制台的「音色库」；可直接填写音色 ID",
+			ShowWhen: map[string][]string{KeyTTSEngine: {"openspeech", "ark_realtime"}}},
 		{Key: KeyArkTTSURL, Group: "语音", Label: "网关地址", Type: "str",
 			ShowWhen: map[string][]string{KeyTTSEngine: {"ark_realtime"}}},
 		{Key: KeyArkTTSModel, Group: "语音", Label: "语音模型", Type: "str",
@@ -142,9 +157,14 @@ func defaults() map[string]string {
 		// 又高于 1080p 成片分辨率，缩放到画幅时不会糊
 		KeyPanelWidth: "2560", KeyPanelHeight: "1440",
 
-		KeyTTSEngine: "ark_realtime", KeyTTSVoice: "zh_female_kailangjiejie_moon_bigtts",
-		KeyArkTTSURL: "wss://ai-gateway.vei.volces.com/v1/realtime", KeyArkTTSModel: "doubao-tts",
-		KeyTTSSpeed: "1.0",
+		// 默认走 openspeech：只需一把 API Key，且是普通 HTTP，比边缘网关的
+		// WebSocket 事件协议少一整层故障面
+		KeyTTSEngine: "openspeech", KeyTTSVoice: "zh_female_vv_uranus_bigtts",
+		KeyOpenSpeechURL:      "https://openspeech.bytedance.com/api/v3/tts/unidirectional",
+		KeyOpenSpeechResource: "seed-tts-2.0",
+		KeyArkTTSURL:          "wss://ai-gateway.vei.volces.com/v1/realtime",
+		KeyArkTTSModel:        "doubao-tts",
+		KeyTTSSpeed:           "1.0",
 
 		KeyBurnSubtitle: "true", KeyRenderFPS: "30",
 		KeyVideoWidth: "1920", KeyVideoHeight: "1080",
@@ -210,7 +230,10 @@ func (s *Settings) Secret(key string) string { return s.sec.Get(key) }
 
 // Set 批量写入。密钥自动分流到钥匙串；空值表示"保持原值"，不覆盖。
 func (s *Settings) Set(kv map[string]string) error {
-	secretKeys := map[string]bool{SecretDeepSeekKey: true, SecretArkKey: true, SecretArkGateway: true}
+	secretKeys := map[string]bool{
+		SecretDeepSeekKey: true, SecretArkKey: true,
+		SecretArkGateway: true, SecretOpenSpeech: true,
+	}
 	s.mu.Lock()
 	for k, v := range kv {
 		if secretKeys[k] {
@@ -251,7 +274,7 @@ func (s *Settings) Masked() map[string]string {
 	}
 	s.mu.RUnlock()
 
-	for _, k := range []string{SecretDeepSeekKey, SecretArkKey, SecretArkGateway} {
+	for _, k := range []string{SecretDeepSeekKey, SecretArkKey, SecretArkGateway, SecretOpenSpeech} {
 		out[k] = Mask(s.sec.Get(k))
 	}
 	return out

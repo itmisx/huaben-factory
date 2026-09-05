@@ -10,7 +10,7 @@ X(b,264,88,'偏好设置',{size:22,w:600});
 X(b,264,124,'保存即生效，无需重启；密钥写入系统钥匙串，界面仅掩码回显',{size:12,c:T.fg3});
 
 // 左侧分组导航
-const groups=[['文本','DeepSeek'],['图像','Seedream'],['语音','doubao-tts'],['合成','FFmpeg'],['资源','并发与预算']];
+const groups=[['文本','DeepSeek'],['图像','Seedream'],['语音','seed-tts-2.0'],['合成','FFmpeg'],['资源','并发与预算']];
 const dirty=[1,2];   // 图像、语音两组有未保存改动
 groups.forEach(function(g,i){
   const y=168+i*56, on=i===1;

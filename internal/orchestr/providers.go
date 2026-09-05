@@ -76,6 +76,15 @@ func BuildProviders(ctx context.Context, cfg *config.Settings) (Providers, Ready
 		p.TTS = ttsprov.NewFake()
 		rd.TTS = true
 		warn("语音通道处于演示模式，产出为静音占位音频")
+	case "openspeech":
+		if k := cfg.Secret(config.SecretOpenSpeech); k != "" {
+			p.TTS = ttsprov.NewOpenSpeech(k,
+				cfg.Get(config.KeyOpenSpeechURL),
+				cfg.Get(config.KeyOpenSpeechResource))
+			rd.TTS = true
+		} else {
+			warn("未配置豆包语音 API Key，语音合成不可用")
+		}
 	case "ark_realtime":
 		// 网关密钥独立于方舟 API Key：方舟 Key 打这个网关会被拒（30070102）
 		if k := cfg.Secret(config.SecretArkGateway); k != "" {

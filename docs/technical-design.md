@@ -637,7 +637,28 @@ storyboard ─┬─▶ image ─┐
 
 **音色绑定**：`narrator` 用配置里的默认音色；角色用 `Character.VoiceID`；均可在配音步骤页临时切换并重合成。
 
-#### 5.6.1 默认后端：边缘大模型网关 Realtime（`provider/tts/ark.go`）
+#### 5.6.0 默认后端：豆包语音单向流式 HTTP（`provider/tts/openspeech.go`）
+
+**形态 C**（PRD 决策 D3b）。协议见 docs.volcengine.com/docs/6561/2528925。
+
+| 项 | 值 |
+|---|---|
+| 协议 | HTTP Chunked，响应是**按行分隔的 JSON** |
+| 地址 | `POST https://openspeech.bytedance.com/api/v3/tts/unidirectional` |
+| 鉴权 | `X-Api-Key`（豆包语音控制台「API Key 管理」签发，**一把即可**） |
+| 模型 | `X-Api-Resource-Id`：`seed-tts-2.0`（预置音色）/ `seed-icl-2.0`（复刻音色） |
+| 请求 | `{"req_params":{"text","speaker","audio_params":{"format","sample_rate","speech_rate"}}}` |
+| 响应 | 每行 `{"code","message","data"}`：`code=0` 且 `data` 非空为 base64 音频分片；`code=20000000` 表示流结束；其余 `code>0` 为错误 |
+| 语速 | `speech_rate` ∈ [-50,100]，100 = 2 倍速、-50 = 0.5 倍速；上层的倍速按 `(speed-1)*100` 换算 |
+| 时间戳 | `enable_subtitle` 可返回**字级时间戳**（当前未启用，字幕对齐仍用 ffprobe 实测，见 §5.7） |
+
+实现要点：
+
+- **行缓冲要调大**。单个 base64 分片可达数百 KB，`bufio.Scanner` 默认 64KB 会截断整次合成。
+- **先看 `data` 再看 `code`**。结束帧也可能带最后一段音频，先判 `code==20000000` 就 break 会丢尾音。
+- **探针用空文本**。参数校验在合成之前，因此不计费；参数被拒即说明鉴权已通过（与 Seedream 探针同一思路，§5.10.1）。
+
+#### 5.6.1 可选后端：边缘大模型网关 Realtime（`provider/tts/ark.go`）
 
 **形态 B**（PRD 决策 D3b）。凭据为 `ARK_GATEWAY_KEY`，**独立于生图用的 `ARK_API_KEY`**——
 该网关只认自己控制台签发的访问密钥，且须在密钥上绑定 Doubao-语音合成模型；

@@ -45,7 +45,10 @@ func TestBuildProviders_缺凭据时通道降级而非报错(t *testing.T) {
 // 形态 B 的网关只认自己签发的访问密钥；方舟 API Key 打过去返回 30070102。
 // 这条曾经被误设计成「两者共用一把」，用类型之外的方式钉住。
 func TestBuildProviders_语音不复用方舟生图密钥(t *testing.T) {
-	cfg := newCfg(t, map[string]string{config.SecretArkKey: "ark-fake-image-key"})
+	cfg := newCfg(t, map[string]string{
+		config.SecretArkKey: "ark-fake-image-key",
+		config.KeyTTSEngine: "ark_realtime",
+	})
 	prov, ready := BuildProviders(context.Background(), cfg)
 
 	if !ready.Image {
@@ -79,5 +82,27 @@ func TestBuildProviders_演示模式无需凭据(t *testing.T) {
 	// 演示模式必须被明确告知，否则用户会把占位产物当成真结果
 	if len(ready.Warnings) < 3 {
 		t.Errorf("每条演示通道都应有提示：%v", ready.Warnings)
+	}
+}
+
+// 豆包语音（openspeech）与方舟生图、方舟网关三者的凭据互不相通。
+// 默认引擎是 openspeech，配了别家的 Key 也不该让语音通道变可用。
+func TestBuildProviders_豆包语音凭据独立(t *testing.T) {
+	cfg := newCfg(t, map[string]string{
+		config.SecretArkKey:     "ark-image-key",
+		config.SecretArkGateway: "gw-key",
+	})
+	prov, ready := BuildProviders(context.Background(), cfg)
+	if prov.TTS != nil || ready.TTS {
+		t.Error("默认引擎为 openspeech 时，方舟系的密钥不得让语音通道可用")
+	}
+
+	cfg2 := newCfg(t, map[string]string{config.SecretOpenSpeech: "os-key"})
+	prov2, ready2 := BuildProviders(context.Background(), cfg2)
+	if prov2.TTS == nil || !ready2.TTS {
+		t.Fatal("配了豆包语音 Key，语音通道应可用")
+	}
+	if got := prov2.TTS.ID(); got != "openspeech" {
+		t.Errorf("默认语音引擎应为 openspeech，实得 %q", got)
 	}
 }
