@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { clock, seconds } from '../../lib/format'
-import { story, artifactURL } from '../../lib/workbench'
+import { story } from '../../lib/workbench'
 
 const panels = computed(() => story.value?.storyboard?.panels ?? [])
 
@@ -52,7 +52,6 @@ function speakerName(id: string): string {
         <span class="note">成片时长</span>
         <b class="mono">{{ seconds(totalS) }}</b>
       </div>
-      <a class="ghost-link mono" :href="artifactURL('subtitle.srt')" target="_blank">subtitle.srt</a>
     </section>
 
     <section class="card">
@@ -104,12 +103,6 @@ function speakerName(id: string): string {
 .spacer { flex: 1; }
 .tally { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
 .tally b { font-size: 18px; font-weight: 600; }
-.ghost-link {
-  font-size: 12px; color: var(--fg-2); text-decoration: none;
-  border: 1px solid var(--line-hi); border-radius: var(--r-btn); padding: 7px 12px;
-}
-.ghost-link:hover { color: var(--fg); }
-
 .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 th {
   text-align: left; font-size: 12px; font-weight: 400; color: var(--fg-2);
