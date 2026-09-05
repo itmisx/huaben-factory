@@ -121,8 +121,8 @@ func TestAssignVoices_无线索也不留空(t *testing.T) {
 func TestAssignVoices_年龄优先于气质(t *testing.T) {
 	sb := chars(model.Character{
 		ID: "duoduo", Name: "朵朵", Gender: "女", Age: "少年",
-		Persona:      "温柔 安静",
-		AppearanceCN: "小巧身材的卡通变色龙，圆眼睛周围有橙色花纹，短卷尾巴，身上带有橙色小圆点",
+		Persona:    "温柔 安静",
+		Appearance: "小巧身材的卡通变色龙，圆眼睛周围有橙色花纹，短卷尾巴，身上带有橙色小圆点",
 	})
 	assignVoices(sb, narratorVoice)
 

@@ -357,7 +357,7 @@ func assignVoices(sb *model.Storyboard, narrator string) {
 			Gender:  c.Gender,
 			Age:     c.Age,
 			Persona: c.Persona,
-			Desc:    c.AppearanceCN,
+			Desc:    c.Appearance,
 		}, used, c.ID)
 		c.VoiceID = v.ID
 		used[v.ID] = true

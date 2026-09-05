@@ -40,6 +40,8 @@ func (s *Store) LoadStory(projectID, storyID string) (*model.Story, error) {
 	if st.Stages == nil {
 		st.Stages = model.NewStages()
 	}
+	// 旧故事里角色形象分 appearance_cn / appearance_en 两个字段，回填到合并后的字段
+	st.Storyboard.Normalize()
 	return &st, nil
 }
 

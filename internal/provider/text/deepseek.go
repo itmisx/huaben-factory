@@ -70,12 +70,13 @@ func backoff(attempt int) time.Duration {
 // 一字不改地复用——于是选了淡彩档也照样出黑白，用户提示词里那句「可加少量
 // 淡彩点缀」被锚点直接压过去了。
 func buildSystemPrompt(style, lang string) string {
-	// 字段名里的 _en 是历史包袱：持久化格式沿用旧项目（决策 D5），
-	// 内容语言由 lang 决定，已不必然是英文。提示词里必须把这件事讲清楚，
+	// visual_prompt_en 的字段名里仍带 _en，是持久化格式沿用旧项目的历史包袱（决策 D5）；
+	// 内容语言由 lang 决定，已不必然是英文。必须在提示词里点破，
 	// 否则模型会被字段名带着走，仍旧输出英文。
-	langRule := "visual_prompt_en 与 appearance_en 一律用**中文**书写（字段名带 _en 是历史遗留，不代表语言）"
+	// （appearance 已在本轮合并为单字段，不再有这个歧义。）
+	langRule := "visual_prompt_en 与 appearance 一律用**中文**书写（visual_prompt_en 的 _en 是历史遗留，不代表语言）"
 	if lang == model.PromptLangEN {
-		langRule = "visual_prompt_en 与 appearance_en 一律用**英文**书写"
+		langRule = "visual_prompt_en 与 appearance 一律用**英文**书写"
 	}
 	return `你是白板手绘漫画的分镜编剧。输出严格符合给定 JSON schema 的 storyboard。
 
@@ -85,8 +86,8 @@ func buildSystemPrompt(style, lang string) string {
 3. visual_prompt_en 只写**这一格独有的画面内容**：谁在做什么、什么场景、什么构图。
    不要写画风、不要复述角色外观、不要写"不要出现文字"——这些由系统自动补齐。
 4. 每格给出 cast：本格**真正入画**的角色 id 列表（含只入画不说话的）。只列真正入画的。
-5. 角色由你根据命题自行设定并写入 characters[]，每个角色给出 appearance_cn 与 appearance_en，
-   并给出择音线索：gender（男/女）、age（儿童/少年/青年/中年/老年）、
+5. 角色由你根据命题自行设定并写入 characters[]，每个角色给出 appearance（固定长相描述，
+   会被逐字注入每一格的绘图提示词以保证跨格形象一致），并给出择音线索：gender（男/女）、age（儿童/少年/青年/中年/老年）、
    persona（气质关键词，2–4 个词，如"活泼 好奇 稚嫩"）。拟人化的物件也要给，
    按它在片中的性格定，不要留空——留空则只能退回默认音色，一片里的角色会同声。
 6. 每格 lines ≤ 3 句，单句 ≤ 40 字；数字用中文读法（"2025年"→"二零二五年"）。
@@ -96,7 +97,7 @@ func buildSystemPrompt(style, lang string) string {
 只输出 JSON，不要任何解释文字。JSON 结构：
 {
   "title": "标题",
-  "characters": [{"id":"英文小写id","name":"中文名","appearance_cn":"中文形象描述","appearance_en":"形象锚点",
+  "characters": [{"id":"英文小写id","name":"中文名","appearance":"固定长相描述",
                   "gender":"男|女","age":"儿童|少年|青年|中年|老年","persona":"气质关键词"}],
   "panels": [{
     "panel_id": "p01",
@@ -299,13 +300,12 @@ func (d *DeepSeek) chat(ctx context.Context, msgs []chatMsg) (string, error) {
 type rawStoryboard struct {
 	Title      string `json:"title"`
 	Characters []struct {
-		ID           string `json:"id"`
-		Name         string `json:"name"`
-		AppearanceCN string `json:"appearance_cn"`
-		AppearanceEN string `json:"appearance_en"`
-		Gender       string `json:"gender"`
-		Age          string `json:"age"`
-		Persona      string `json:"persona"`
+		ID         string `json:"id"`
+		Name       string `json:"name"`
+		Appearance string `json:"appearance"`
+		Gender     string `json:"gender"`
+		Age        string `json:"age"`
+		Persona    string `json:"persona"`
 	} `json:"characters"`
 	Panels []struct {
 		PanelID        string   `json:"panel_id"`
@@ -351,7 +351,7 @@ func parseAndValidate(raw string, in Input) (*model.Storyboard, error) {
 			return nil, fmt.Errorf("角色缺少 id 或 name")
 		}
 		sb.Characters = append(sb.Characters, model.Character{
-			ID: c.ID, Name: c.Name, AppearanceCN: c.AppearanceCN, AppearanceEN: c.AppearanceEN,
+			ID: c.ID, Name: c.Name, Appearance: c.Appearance,
 			Gender: c.Gender, Age: c.Age, Persona: c.Persona,
 		})
 	}

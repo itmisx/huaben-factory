@@ -11,7 +11,7 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
+import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -26,19 +26,30 @@ export function ClearSecret(key: string): $CancellablePromise<void> {
 }
 
 export function Load(): $CancellablePromise<$models.SettingsView> {
-    return $Call.ByID(3288118519);
+    return $Call.ByID(3288118519).then(($result: any) => {
+        return $$createType0($result);
+    });
 }
 
 /**
  * Save 写入配置并热替换 Provider 组，返回新的可用性。
  */
-export function Save(kv: { [_ in string]?: string } | null): $CancellablePromise<orchestr$0.Ready> {
-    return $Call.ByID(1674088490, kv);
+export function Save(kv: { [_ in string]?: string }): $CancellablePromise<orchestr$0.Ready> {
+    return $Call.ByID(1674088490, kv).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 /**
  * Test 按通道做连通性自检。channel ∈ text | image | tts | compose。
  */
 export function Test(channel: string): $CancellablePromise<$models.TestResult> {
-    return $Call.ByID(3391849899, channel);
+    return $Call.ByID(3391849899, channel).then(($result: any) => {
+        return $$createType2($result);
+    });
 }
+
+// Private type creation functions
+const $$createType0 = $models.SettingsView.createFrom;
+const $$createType1 = orchestr$0.Ready.createFrom;
+const $$createType2 = $models.TestResult.createFrom;

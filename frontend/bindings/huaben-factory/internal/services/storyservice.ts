@@ -8,7 +8,7 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
+import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -33,11 +33,15 @@ export function Cancel(projectID: string, storyID: string): $CancellablePromise<
  * 这也是跨剧集"转移"的替代方案：故事目录物理隶属所属项目，不支持真正的移动。
  */
 export function Clone(projectID: string, storyID: string): $CancellablePromise<$models.StoryView | null> {
-    return $Call.ByID(1706442701, projectID, storyID);
+    return $Call.ByID(1706442701, projectID, storyID).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 export function Create(projectID: string, $in: $models.CreateStoryIn): $CancellablePromise<$models.StoryView | null> {
-    return $Call.ByID(3977639668, projectID, $in);
+    return $Call.ByID(3977639668, projectID, $in).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 export function Delete(projectID: string, storyID: string): $CancellablePromise<void> {
@@ -45,7 +49,9 @@ export function Delete(projectID: string, storyID: string): $CancellablePromise<
 }
 
 export function Get(projectID: string, storyID: string): $CancellablePromise<$models.StoryView | null> {
-    return $Call.ByID(583186924, projectID, storyID);
+    return $Call.ByID(583186924, projectID, storyID).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 /**
@@ -98,14 +104,27 @@ export function SetCharacterVoice(projectID: string, storyID: string, charID: st
  * Update 保存基本信息，并返回**被置为失效的阶段列表**供前端就地提示。
  * 不同字段的波及范围不同，这里是唯一的判定处——前端不得自行推断（PRD FR-8.2c）。
  */
-export function Update(projectID: string, storyID: string, $in: $models.UpdateStoryIn): $CancellablePromise<[$models.StoryView | null, string[] | null]> {
-    return $Call.ByID(3895347537, projectID, storyID, $in);
+export function Update(projectID: string, storyID: string, $in: $models.UpdateStoryIn): $CancellablePromise<[$models.StoryView | null, string[]]> {
+    return $Call.ByID(3895347537, projectID, storyID, $in).then(($result: any) => {
+        $result[0] = $$createType1($result[0]);
+        $result[1] = $$createType2($result[1]);
+        return $result;
+    });
 }
 
 /**
  * Voices 返回可选音色目录，供角色页做下拉手动改。
  * 自动选出的那把不一定次次贴切，得让人一眼看到候选并换掉。
  */
-export function Voices(): $CancellablePromise<tts$0.VoiceInfo[] | null> {
-    return $Call.ByID(2928491067);
+export function Voices(): $CancellablePromise<tts$0.VoiceInfo[]> {
+    return $Call.ByID(2928491067).then(($result: any) => {
+        return $$createType4($result);
+    });
 }
+
+// Private type creation functions
+const $$createType0 = $models.StoryView.createFrom;
+const $$createType1 = $Create.Nullable($$createType0);
+const $$createType2 = $Create.Array($Create.Any);
+const $$createType3 = tts$0.VoiceInfo.createFrom;
+const $$createType4 = $Create.Array($$createType3);

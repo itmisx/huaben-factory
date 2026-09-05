@@ -32,13 +32,23 @@ type Panel struct {
 }
 
 // Character 由编剧依命题生成，不是用户输入（PRD FR-2.5b）。
-// AppearanceEN 会在每格提示词中逐字复用以保证形象一致性，
+// Appearance 会被逐字注入每格提示词以保证跨格形象一致，
 // 因此修改它等同于改动全部相关分镜（FR-2.5c）。
 type Character struct {
-	ID           string `json:"id"`
-	Name         string `json:"name"`
-	AppearanceCN string `json:"appearance_cn"`
-	AppearanceEN string `json:"appearance_en"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+
+	// Appearance 是角色的固定长相描述，语言随提示词语言（prompt_lang）。
+	//
+	// 旧数据分 appearance_cn / appearance_en 两个字段：那是本地 SDXL 时代的分工，
+	// 其文本编码器 CLIP 只认英文，于是中文给人看、英文喂模型。换成 Seedream
+	// （支持中文）并把提示词默认改为中文后，两个字段装的是同一份内容，
+	// 模型却还要写两遍。合并为一个字段，读取旧数据时由 legacy 字段回填。
+	Appearance string `json:"appearance"`
+
+	// 以下两个仅为读取旧故事保留，不再写入新数据。
+	LegacyAppearanceCN string `json:"appearance_cn,omitempty"`
+	LegacyAppearanceEN string `json:"appearance_en,omitempty"`
 	// 择音线索：由编剧随角色一并给出，用于从预置音色目录里自动选一把。
 	// 存的是「线索」而非音色——目录会换、匹配规则会调，但角色的性别年龄气质不变。
 	Gender  string `json:"gender,omitempty"`  // 男 | 女
@@ -86,6 +96,28 @@ type Storyboard struct {
 }
 
 // LineCount 返回全部分镜的台词总句数。
+// Normalize 把旧数据补齐到当前字段形态。读取后调用一次即可。
+//
+// 磁盘格式与旧项目兼容是决策 D5 的要求，所以不做一次性迁移脚本：
+// 旧故事原样躺在磁盘上，读进来时回填，下次保存自然写成新字段。
+func (s *Storyboard) Normalize() {
+	if s == nil {
+		return
+	}
+	for i := range s.Characters {
+		c := &s.Characters[i]
+		if c.Appearance != "" {
+			continue
+		}
+		// 优先取 _cn：中文档下两者内容相同，而英文档下 _cn 才是给人读的那份
+		if c.LegacyAppearanceCN != "" {
+			c.Appearance = c.LegacyAppearanceCN
+		} else {
+			c.Appearance = c.LegacyAppearanceEN
+		}
+	}
+}
+
 func (s *Storyboard) LineCount() int {
 	if s == nil {
 		return 0

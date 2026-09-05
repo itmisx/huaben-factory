@@ -84,17 +84,17 @@ func ComposePrompt(style, lang string, cast []model.Character, core string) stri
 	var b strings.Builder
 	b.WriteString(StyleAnchor(style, lang))
 	for _, c := range cast {
-		if c.AppearanceEN == "" {
+		if c.Appearance == "" {
 			continue
 		}
 		// 模型偶尔会自己在 core 里描述外观，重复注入没有意义
-		if strings.Contains(core, c.AppearanceEN) {
+		if strings.Contains(core, c.Appearance) {
 			continue
 		}
 		b.WriteString(" ")
 		b.WriteString(c.Name)
 		b.WriteString("的形象：")
-		b.WriteString(c.AppearanceEN)
+		b.WriteString(c.Appearance)
 		b.WriteString("。")
 	}
 	if core != "" {
@@ -121,8 +121,7 @@ func (f *Fake) GenerateStoryboard(ctx context.Context, in Input) (*model.Storybo
 
 	sun := model.Character{
 		ID: "sun", Name: "小太阳",
-		AppearanceCN: "微笑的太阳，戴墨镜，白板简笔画风",
-		AppearanceEN: "smiling sun wearing sunglasses, whiteboard doodle style",
+		Appearance: "微笑的太阳，戴墨镜，白板简笔画风",
 	}
 	sb := &model.Storyboard{
 		Version: 1, Title: titleOf(in),

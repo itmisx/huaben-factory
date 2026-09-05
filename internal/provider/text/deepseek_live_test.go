@@ -37,7 +37,7 @@ func TestDeepSeek_真实编剧(t *testing.T) {
 	t.Logf("角色 %d 个，分镜 %d 格，台词 %d 句",
 		len(sb.Characters), len(sb.Panels), sb.LineCount())
 	for _, c := range sb.Characters {
-		t.Logf("  角色 %s(%s)：%s", c.Name, c.ID, c.AppearanceCN)
+		t.Logf("  角色 %s(%s)：%s", c.Name, c.ID, c.Appearance)
 	}
 	if len(sb.Panels) > 0 {
 		p := sb.Panels[0]
@@ -120,14 +120,14 @@ func TestDeepSeek_中文提示词(t *testing.T) {
 		}
 	}
 	for _, c := range sb.Characters {
-		if !hasHan(c.AppearanceEN) {
-			t.Errorf("角色 %s 的形象锚点不含中文：%s", c.ID, c.AppearanceEN)
+		if !hasHan(c.Appearance) {
+			t.Errorf("角色 %s 的形象锚点不含中文：%s", c.ID, c.Appearance)
 		}
 	}
 	if len(sb.Panels) > 0 {
 		t.Logf("首格提示词：%s", sb.Panels[0].VisualPromptEN)
 	}
 	if len(sb.Characters) > 0 {
-		t.Logf("首个角色锚点：%s", sb.Characters[0].AppearanceEN)
+		t.Logf("首个角色锚点：%s", sb.Characters[0].Appearance)
 	}
 }

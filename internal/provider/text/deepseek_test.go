@@ -37,7 +37,7 @@ func validBody(t *testing.T, in Input) string {
 	app := "圆滚滚的白色熊猫身体"
 	sb := map[string]any{
 		"title": "熊猫", "characters": []any{
-			map[string]any{"id": "xiaomo", "name": "小墨", "appearance_cn": app, "appearance_en": app},
+			map[string]any{"id": "xiaomo", "name": "小墨", "appearance": app},
 		},
 		"panels": []any{map[string]any{
 			"panel_id": "p01", "scene": "竹林",
@@ -214,7 +214,7 @@ func TestDeepSeek_请求体带上max_tokens(t *testing.T) {
 }
 
 // 提示词由代码拼装是本次改动的核心：它取代了两条极脆的校验
-// （否定串必须命中、appearance_en 必须逐字复用）。那两条一旦误判就整份重来，
+// （否定串必须命中、appearance 必须逐字复用）。那两条一旦误判就整份重来，
 // 是「编剧特别慢」的主因。现在由代码保证，这条测试就是新的契约。
 func TestDeepSeek_提示词由代码拼装(t *testing.T) {
 	fastBackoff(t)
@@ -226,7 +226,7 @@ func TestDeepSeek_提示词由代码拼装(t *testing.T) {
 		sb, _ := json.Marshal(map[string]any{
 			"title": "熊猫",
 			"characters": []any{map[string]any{
-				"id": "xiaomo", "name": "小墨", "appearance_cn": app, "appearance_en": app}},
+				"id": "xiaomo", "name": "小墨", "appearance": app}},
 			"panels": []any{map[string]any{
 				"panel_id": "p01", "scene": "竹林",
 				"visual_prompt_en": "小墨蹲在水洼边低头看倒影",
@@ -267,7 +267,7 @@ func TestDeepSeek_有台词的角色即使不在cast里也算出场(t *testing.T
 		sb, _ := json.Marshal(map[string]any{
 			"title": "熊猫",
 			"characters": []any{map[string]any{
-				"id": "xiaomo", "name": "小墨", "appearance_cn": app, "appearance_en": app}},
+				"id": "xiaomo", "name": "小墨", "appearance": app}},
 			"panels": []any{map[string]any{
 				"panel_id": "p01", "scene": "竹林", "visual_prompt_en": "水洼边",
 				"cast":  []any{}, // 模型漏了
@@ -294,7 +294,7 @@ func TestDeepSeek_可本地修复的问题不触发重试(t *testing.T) {
 	d, calls := srv(t, func(w http.ResponseWriter, r *http.Request, n int) {
 		sb, _ := json.Marshal(map[string]any{
 			"title":      "熊猫",
-			"characters": []any{map[string]any{"id": "xiaomo", "name": "小墨", "appearance_en": "白熊猫"}},
+			"characters": []any{map[string]any{"id": "xiaomo", "name": "小墨", "appearance": "白熊猫"}},
 			"panels": []any{map[string]any{
 				"panel_id": "", // 缺 id → 按序号重编
 				"scene":    "竹林", "visual_prompt_en": "水洼边",

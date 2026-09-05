@@ -41,14 +41,14 @@ function speakerName(id: string): string {
 /**
  * 「出场」以形象锚点是否被复用为准，而非谁在说话。
  *
- * 编剧被要求：凡出场角色，其 appearance_en 必须在该格 visual_prompt_en 中
- * 逐字复用。因此提示词里有没有它，才是出场的定义——只按台词的 speaker 统计，
- * 会漏掉只入画不说话的角色（实测就有：整篇旁白，角色一句台词也没有）。
+ * 出场角色的 appearance 由 Go 侧逐字注入该格 visual_prompt_en，因此提示词里
+ * 有没有它，就是出场的定义——只按台词的 speaker 统计，会漏掉只入画不说话的
+ * 角色（实测就有：整篇旁白，角色一句台词也没有）。
  */
 function castOf(p: { visual_prompt_en?: string; lines?: { speaker: string }[] | null }) {
   const prompt = p.visual_prompt_en ?? ''
   const byPrompt = characters.value.filter(
-    (c) => c.appearance_en && prompt.includes(c.appearance_en))
+    (c) => c.appearance && prompt.includes(c.appearance))
   const ids = new Set(byPrompt.map((c) => c.id))
   // 有台词但形象未复用的，也算出场——那是编剧漏写，不该在 UI 上被隐藏
   for (const l of p.lines ?? []) {
@@ -57,7 +57,7 @@ function castOf(p: { visual_prompt_en?: string; lines?: { speaker: string }[] | 
   return [...ids].map((id) => ({ id, name: speakerName(id) }))
 }
 
-/** 从分镜详情跳到某个角色：绘图提示词逐字复用了它的 appearance_en，需要能就近查证。 */
+/** 从分镜详情跳到某个角色：绘图提示词里逐字含着它的 appearance，需要能就近查证。 */
 function gotoChar(id: string) {
   const i = characters.value.findIndex((c) => c.id === id)
   if (i < 0) return
@@ -133,7 +133,7 @@ function charLines(id: string): number {
         <p class="note meta">
           {{ tab === 'panels'
             ? `共 ${panels.length} 格 · ${lineCount} 句 · 目标 ${story?.storyboard?.duration_target_s} 秒`
-            : '编剧依故事简述生成，形象描述逐字复用进各格提示词' }}
+            : '编剧依故事简述生成，形象描述由代码注入各格提示词' }}
         </p>
 
         <ul v-if="tab === 'panels'" class="items">
@@ -238,13 +238,8 @@ function charLines(id: string): number {
         </div>
 
         <label class="field mt">
-          <span>形象描述</span>
-          <textarea :value="currentChar.appearance_cn" rows="3" readonly />
-        </label>
-
-        <label class="field mt">
-          <span>形象锚点（逐字复用进各格提示词，改动等同于改动全部相关分镜）</span>
-          <textarea class="mono" :value="currentChar.appearance_en" rows="3" readonly />
+          <span>形象描述（逐字注入每格提示词，改动等同于改动全部相关分镜）</span>
+          <textarea :value="currentChar.appearance" rows="3" readonly />
         </label>
 
         <div class="field mt">
