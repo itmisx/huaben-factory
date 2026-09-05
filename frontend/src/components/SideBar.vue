@@ -204,11 +204,16 @@ aside {
 /* 定宽槽位，两个子元素叠在同一格：默认显示状态点，悬停或菜单展开时换成「⋯」 */
 .trail { display: grid; width: 22px; flex: none; place-items: center; }
 .slot { grid-area: 1 / 1; }
-.menu-slot { opacity: 0; }
+/* 状态点纯装饰，永不接收点击。
+   两个 slot 叠在同一格里，而 opacity<1 会建立层叠上下文——透明的状态点因此
+   反而画在按钮**上面**，把「⋯」的点击整个吃掉：看得见、点不动。
+   隐藏态的 menu-slot 同理，不能去截本该落在整行上的点击。 */
+.slot:not(.menu-slot) { pointer-events: none; }
+.menu-slot { opacity: 0; pointer-events: none; }
 .row.story:hover .slot:not(.menu-slot),
 .trail.pinned .slot:not(.menu-slot) { opacity: 0; }
 .row.story:hover .menu-slot,
-.trail.pinned .menu-slot { opacity: 1; }
+.trail.pinned .menu-slot { opacity: 1; pointer-events: auto; }
 .row.story.active .ep { color: var(--accent); }
 
 footer { border-top: 1px solid var(--line); padding: 10px 8px; }
