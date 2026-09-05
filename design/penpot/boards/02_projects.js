@@ -2,7 +2,7 @@ const T=storage.T,R=storage.rect,X=storage.txt,B=storage.btn,BD=storage.badge;
 const old=storage.findBoard('02 · 项目列表'); if(old) old.remove();
 const p=storage.pos(1,0);
 const b=storage.board('02 · 项目列表',p.x,p.y,1280,840);
-storage.shell(b,{nav:'projects',crumb:['项目']});
+storage.shell(b,{nav:'projects',crumb:['项目'],hoverProject:'企业内训'});
 B(b,1136,11,112,'新建项目','primary');
 
 X(b,264,88,'项目',{size:22,w:600});

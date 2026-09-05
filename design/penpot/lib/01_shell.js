@@ -13,29 +13,47 @@ storage.shell = function(b, opts) {
   X(b,60,48,'HUABEN FACTORY',{size:9,c:T.fg3,ls:1.4,mono:true});
 
   // ── 项目树 ──
+  // 两级的记号刻意不同（design/tokens.md「三条硬约定」之一）：
+  //   一级是容器，开合由箭头表达，选中只给底色，**不画左侧竖条**；
+  //   二级是当前正在看的那一话，左侧 3px 竖条全树至多出现一条。
   X(b,24,88,'项目',{size:11,c:T.fg3,w:600,ls:1});
   X(b,204,84,'+',{size:16,c:T.fg2,name:'新建项目'});
   let y = 108;
   const dot = {ok:T.ok, run:T.run, warn:T.warn, err:T.err};
+
+  // 文件夹图标：图元只有矩形，用「盖片 + 身体」两块拼出轮廓。
+  // 形状不随开合变化——开合是箭头的职责。
+  function folder(x, yy, c) {
+    R(b,x,yy,7,3,{fill:c,r:1,name:'文件夹·盖'});
+    R(b,x,yy+2,15,11,{fill:c,r:2,name:'文件夹'});
+  }
+
   storage.PROJ.forEach(function(pr){
     const open = opts.project === pr[0];
-    if (open) { R(b,12,y,208,32,{fill:T.cardHi,r:7,name:'项目·展开'});
-                R(b,12,y+9,3,14,{fill:T.accent,r:2}); }
-    X(b,24,y+9,open?'▾':'▸',{size:10,c:open?T.fg2:T.fg3});
-    X(b,40,y+8,pr[0],{size:13,w:open?500:400,c:open?T.fg:T.fg2});
-    X(b,196,y+10,String(pr[1]),{size:11,c:T.fg3,mono:true});
+    const hov = opts.hoverProject === pr[0];
+    if (open || hov) R(b,12,y,208,32,{fill:T.cardHi,r:7,name:open?'项目·选中':'项目·悬停'});
+    X(b,24,y+9,open?'▾':'▸',{size:11,c:open?T.fg2:T.fg3,name:'开合箭头'});
+    folder(40,y+10,open?T.accent:T.fg3);
+    X(b,62,y+8,pr[0],{size:13,w:open?500:400,c:open?T.fg:T.fg2});
+    // 数量已移除：树的一级是导航而非统计位，数量在项目页的卡片与信息头上
+    if (hov) {
+      X(b,182,y+8,'⋯',{size:14,c:T.fg2,name:'更多操作'});
+      X(b,202,y+7,'+',{size:15,c:T.fg2,name:'新建故事'});
+    }
     y += 34;
     if (open) {
       storage.STORY.forEach(function(st){
         const on = opts.story === st[1];
-        if (on) { R(b,12,y,208,28,{fill:T.accentBg,stroke:T.accentLine,r:6,name:'故事·当前'}); }
+        const sh = opts.hoverStory === st[1];
+        if (on || sh) R(b,27,y,193,28,{fill:T.cardHi,r:6,name:on?'故事·当前':'故事·悬停'});
+        if (on) R(b,27,y,3,28,{fill:T.accent,r:2,name:'当前竖条'});
         X(b,46,y+8,st[0],{size:10,c:on?T.accent:T.fg3,mono:true});
         X(b,68,y+6,st[1],{size:12,c:on?T.fg:T.fg2,w:on?500:400});
-        if (st[2]) R(b,204,y+11,6,6,{fill:dot[st[2]],r:3,name:'状态点'});
+        // 状态点与「⋯」共用同一个定宽槽位，悬停时后者顶替前者
+        if (sh) X(b,199,y+6,'⋯',{size:14,c:T.fg2,name:'更多操作'});
+        else if (st[2]) R(b,203,y+11,7,7,{fill:dot[st[2]],r:4,name:'状态点'});
         y += 30;
       });
-      X(b,46,y+2,'+ 新建故事',{size:11,c:T.fg3});
-      y += 26;
     }
   });
 

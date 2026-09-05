@@ -27,12 +27,19 @@ storage.wb = function(b, step, o) {
   const steps=['剧本分镜','分镜画面','语音合成','字幕时间轴','成片导出'];
   const num=['①','②','③','④','⑤'];
   const maxReady = o.maxReady || 5;
+  // 序号 14px：它既是编号也是层级标记，压到与 13px 正文同级就读不出来。
+  // 序号只表达「能不能进」——不随选中变色，那已由底部强调条与标题提亮说明；
+  // 执行状态交给名字后面的状态点，两者各管一件事，不重复编码。
+  const SD = {ok:T.ok, run:T.run, warn:T.warn, err:T.err};
   let sx=364;
   steps.forEach(function(s,i){
-    const n=i+1, w=s.length*13+34;
+    const n=i+1, lw=s.length*13, w=22+lw+17;
     const cur=n===step, done=n<step, dis=n>maxReady;
-    X(b,sx,73,num[i],{size:14,c:cur?T.accent:done?T.ok:dis?T.dis:T.fg3});
-    X(b,sx+22,74,s,{size:13,w:cur?500:400,c:cur?T.fg:done?T.fg2:dis?T.dis:T.fg2});
+    X(b,sx,73,num[i],{size:14,c:dis?T.dis:T.fg3,name:'步骤序号'});
+    X(b,sx+22,74,s,{size:13,w:cur?500:400,c:cur?T.fg:dis?T.dis:T.fg2});
+    // 状态点跟在步骤名之后：读序是「第几步 · 做什么 · 跑成什么样」
+    const d = (o.stepDots||[])[i] || (done?'ok':null);
+    R(b,sx+22+lw+8,79,7,7,{fill: dis?T.dis:(SD[d]||T.fg3), r:4, name:'步骤状态点'});
     if(cur) R(b,sx,104,w,2,{fill:T.accent,r:1});
     sx+=w+30;
   });

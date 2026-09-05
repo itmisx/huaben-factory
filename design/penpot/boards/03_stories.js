@@ -2,7 +2,10 @@ const T=storage.T,R=storage.rect,X=storage.txt,B=storage.btn,BD=storage.badge;
 const old=storage.findBoard('03 · 故事列表'); if(old) old.remove();
 const p=storage.pos(0,1);
 const b=storage.board('03 · 故事列表',p.x,p.y,1280,840);
-storage.shell(b,{nav:'projects',crumb:['项目','科普系列'],project:'科普系列'});
+// hoverProject / hoverStory：把悬停态画出来，否则「⋯ 与 + 只在悬停时出现」
+// 这条交互在设计稿上不可见，实现时容易漏掉
+storage.shell(b,{nav:'projects',crumb:['项目','科普系列'],project:'科普系列',
+                 hoverStory:'为什么天是蓝的'});
 B(b,1136,11,112,'新建故事','primary');
 
 // 剧集信息头
