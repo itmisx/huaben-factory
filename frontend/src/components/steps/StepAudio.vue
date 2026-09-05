@@ -5,7 +5,7 @@ import { StoryService } from '../../../bindings/huaben-factory/internal/services
 import type { Tone } from '../../lib/format'
 import { seconds } from '../../lib/format'
 import { attempt, toast } from '../../lib/store'
-import { story, lineState, artifactURL } from '../../lib/workbench'
+import { story, lineState, lineAudio, artifactURL } from '../../lib/workbench'
 
 const panels = computed(() => story.value?.storyboard?.panels ?? [])
 const characters = computed(() => story.value?.storyboard?.characters ?? [])
@@ -14,11 +14,25 @@ const total = computed(() =>
   panels.value.reduce((n, p) => n + (p.lines?.length ?? 0), 0),
 )
 const done = computed(() =>
-  panels.value.reduce((n, p) => n + (p.lines ?? []).filter((l) => l.audio_file).length, 0),
+  panels.value.reduce(
+    (n, p) => n + (p.lines ?? []).filter((l, i) => hasAudio(p.panel_id, i, l.audio_file)).length, 0),
 )
 
 function key(panelId: string, i: number) {
   return `${panelId}/${i}`
+}
+
+/**
+ * 音频地址优先取事件带回来的：故事板要到整步收尾才落盘并回传，
+ * 只读 line.audio_file 的话，合成完的句子得等整步跑完才试听得了。
+ */
+function audioSrc(panelId: string, i: number, rel?: string): string {
+  const p = lineAudio[key(panelId, i)] || rel
+  return p ? artifactURL(p) : ''
+}
+
+function hasAudio(panelId: string, i: number, rel?: string): boolean {
+  return !!(lineAudio[key(panelId, i)] || rel)
 }
 
 function tone(panelId: string, i: number, hasAudio: boolean): Tone {
@@ -68,13 +82,16 @@ async function resynth(panelId: string, i: number) {
 
       <div class="lines">
         <div v-for="(l, i) in p.lines ?? []" :key="i" class="line">
-          <StatusDot :tone="tone(p.panel_id, i, !!l.audio_file)" />
+          <StatusDot :tone="tone(p.panel_id, i, hasAudio(p.panel_id, i, l.audio_file))" />
           <span class="badge" :class="l.speaker === 'narrator' ? 'idle' : 'err'">
             {{ speakerName(l.speaker) }}
           </span>
           <p class="text">{{ l.text }}</p>
           <span class="note mono dur">{{ seconds(l.duration_s) }}</span>
-          <audio v-if="l.audio_file" :src="artifactURL(l.audio_file)" controls preload="none" />
+          <audio
+            v-if="hasAudio(p.panel_id, i, l.audio_file)"
+            :src="audioSrc(p.panel_id, i, l.audio_file)" controls preload="none"
+          />
           <button
             class="ghost sm" :disabled="story?.running"
             @click="resynth(p.panel_id, i)"

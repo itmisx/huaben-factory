@@ -6,7 +6,7 @@ import { StoryService } from '../../../bindings/huaben-factory/internal/services
 import type { Panel } from '../../../bindings/huaben-factory/internal/model/models'
 import type { Tone } from '../../lib/format'
 import { attempt, toast } from '../../lib/store'
-import { story, panelState, panelImage, panelRev, artifactURL } from '../../lib/workbench'
+import { story, panelState, panelImage, panelRev, panelAttempt, artifactURL } from '../../lib/workbench'
 
 const panels = computed(() => story.value?.storyboard?.panels ?? [])
 const regen = ref<Panel | null>(null)
@@ -73,7 +73,13 @@ async function submitRegen() {
         <img v-if="hasImage(p)" :src="imgSrc(p)" :alt="p.scene" />
         <div v-else class="placeholder">
           <StatusDot :tone="tone(p)" />
-          <span class="note">{{ panelState[p.panel_id] === 'running' ? '绘制中' : '尚未出图' }}</span>
+          <span class="note">
+            {{ panelState[p.panel_id] !== 'running'
+              ? '尚未出图'
+              : panelAttempt[p.panel_id]
+                ? `退避重试中（第 ${panelAttempt[p.panel_id]} 次）`
+                : '绘制中' }}
+          </span>
         </div>
       </div>
       <div class="meta">

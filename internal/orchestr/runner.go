@@ -328,6 +328,12 @@ func (r *Runner) runImage(ctx context.Context, st *model.Story, dir string, only
 			res, err := r.providers().Image.GeneratePanel(gctx, imageprov.Request{
 				PromptEN: pn.VisualPromptEN, Negative: pn.NegativePrompt,
 				Width: w, Height: h, Seed: seed, OutPath: out,
+				// 限流退避可能等十几秒，把重试次数报上去，界面才分得清
+				// 「在等重试」与「卡死了」
+				OnRetry: func(attempt int, reason string) {
+					r.bus.Panel(PanelEvent{StoryID: st.StoryID, PanelID: pn.PanelID,
+						State: "running", Attempt: attempt, Error: reason})
+				},
 			})
 			if err != nil {
 				// 单格失败不中断整条流水线（PRD FR-7.6）
@@ -432,7 +438,10 @@ func (r *Runner) runAudio(ctx context.Context, st *model.Story, dir string, only
 				ln.AudioFile = relActual
 				ln.DurationS = &d
 				mu.Unlock()
-				r.bus.Line(LineEvent{StoryID: st.StoryID, LineKey: key, State: "done", DurationS: &d})
+				// 与出图同理：音频路径要随事件带回，否则合成完的句子得等整步跑完
+				// 才试听得了
+				r.bus.Line(LineEvent{StoryID: st.StoryID, LineKey: key, State: "done",
+					AudioURL: relActual, DurationS: &d})
 				return nil
 			})
 		}
@@ -470,7 +479,7 @@ func (r *Runner) runCompose(ctx context.Context, st *model.Story, dir string) er
 		w, h = h, w
 	}
 	var lastPct int
-	_, err := r.providers().Composer.Compose(ctx, composerprov.Request{
+	res, err := r.providers().Composer.Compose(ctx, composerprov.Request{
 		Story: st, Dir: dir, Width: w, Height: h, FPS: rd.FPS, BurnSubs: rd.BurnSubs,
 	}, func(p float64) {
 		// 事件按 2% 粒度节流，避免高频事件淹没前端
@@ -482,7 +491,14 @@ func (r *Runner) runCompose(ctx context.Context, st *model.Story, dir string) er
 	if err != nil {
 		return err
 	}
-	r.bus.Compose(ComposeEvent{StoryID: st.StoryID, State: "done", Progress: 1})
+	// 路径以合成器实际写出的为准，不在这里另写一份——两处各写一遍必然漂移
+	rel := filepath.Join("output", "project.mp4")
+	if res != nil && res.Path != "" {
+		if r, rerr := filepath.Rel(dir, res.Path); rerr == nil {
+			rel = r
+		}
+	}
+	r.bus.Compose(ComposeEvent{StoryID: st.StoryID, State: "done", Progress: 1, VideoURL: rel})
 	return nil
 }
 

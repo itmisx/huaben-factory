@@ -19,10 +19,14 @@ import (
 
 // recorder 收集事件，用于断言编排过程而非只看最终产物。
 type recorder struct {
-	mu       chan struct{}
-	topics   []string
-	kinds    map[string]int
-	panelEvs []PanelEvent // 留原始事件，便于断言载荷而不只是计数
+	mu     chan struct{}
+	topics []string
+	kinds  map[string]int
+	// 留原始事件，便于断言载荷而不只是计数——「事件发了但字段是空的」
+	// 这类问题，只统计次数是测不出来的
+	panelEvs   []PanelEvent
+	lineEvs    []LineEvent
+	composeEvs []ComposeEvent
 }
 
 func newRecorder() *recorder {
@@ -41,8 +45,10 @@ func (r *recorder) Emit(topic string, data any) {
 		r.panelEvs = append(r.panelEvs, v)
 	case LineEvent:
 		r.kinds["line:"+v.State]++
+		r.lineEvs = append(r.lineEvs, v)
 	case ComposeEvent:
 		r.kinds["compose:"+v.State]++
+		r.composeEvs = append(r.composeEvs, v)
 	case StoryStatusEvent:
 		r.kinds["status:"+string(v.Status)]++
 	}
@@ -51,9 +57,19 @@ func (r *recorder) Emit(topic string, data any) {
 func (r *recorder) panels() []PanelEvent {
 	r.mu <- struct{}{}
 	defer func() { <-r.mu }()
-	out := make([]PanelEvent, len(r.panelEvs))
-	copy(out, r.panelEvs)
-	return out
+	return append([]PanelEvent(nil), r.panelEvs...)
+}
+
+func (r *recorder) lines() []LineEvent {
+	r.mu <- struct{}{}
+	defer func() { <-r.mu }()
+	return append([]LineEvent(nil), r.lineEvs...)
+}
+
+func (r *recorder) composes() []ComposeEvent {
+	r.mu <- struct{}{}
+	defer func() { <-r.mu }()
+	return append([]ComposeEvent(nil), r.composeEvs...)
 }
 
 func setup(t *testing.T) (*store.Store, *Runner, *recorder) {
@@ -360,5 +376,91 @@ func TestRunImage_完成事件带图片路径(t *testing.T) {
 	}
 	if withURL != done {
 		t.Errorf("%d 个完成事件中只有 %d 个带了图片路径", done, withURL)
+	}
+}
+
+// 事件里声明了产物路径的字段，就必须真的填上。
+//
+// 这类缺陷比字段不存在更隐蔽：类型检查过得去、编译没问题，只有运行时表现
+// 异常——已完成的项要等整步跑完才显示。出图先中招，排查后发现配音与合成
+// 是同一处漏填，故一并用一条用例守住。
+func TestRun_产物事件必须带路径(t *testing.T) {
+	st, runner, rec := setup(t)
+	if _, err := st.CreateProject("p1", "科普系列", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	story, err := st.CreateStory("p1", "s1", "光合作用是什么", "用白板漫画讲光合作用", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	story.Storyboard = &model.Storyboard{Version: 1, DurationTargetS: 18,
+		AspectRatio: model.AspectLandscape, Style: model.StyleMono}
+	if err := st.SaveStory(story); err != nil {
+		t.Fatal(err)
+	}
+	if err := runner.Run("p1", "s1", RunRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, runner, "s1")
+
+	checks := []struct {
+		name  string
+		total int
+		with  int
+	}{}
+
+	var pDone, pURL int
+	for _, ev := range rec.panels() {
+		if ev.State == "done" {
+			pDone++
+			if ev.ImageURL != "" {
+				pURL++
+			}
+		}
+	}
+	checks = append(checks, struct {
+		name  string
+		total int
+		with  int
+	}{"出图 ImageURL", pDone, pURL})
+
+	var lDone, lURL int
+	for _, ev := range rec.lines() {
+		if ev.State == "done" {
+			lDone++
+			if ev.AudioURL != "" {
+				lURL++
+			}
+		}
+	}
+	checks = append(checks, struct {
+		name  string
+		total int
+		with  int
+	}{"配音 AudioURL", lDone, lURL})
+
+	var cDone, cURL int
+	for _, ev := range rec.composes() {
+		if ev.State == "done" {
+			cDone++
+			if ev.VideoURL != "" {
+				cURL++
+			}
+		}
+	}
+	checks = append(checks, struct {
+		name  string
+		total int
+		with  int
+	}{"合成 VideoURL", cDone, cURL})
+
+	for _, c := range checks {
+		if c.total == 0 {
+			t.Errorf("%s：没有任何完成事件，用例未覆盖到", c.name)
+			continue
+		}
+		if c.with != c.total {
+			t.Errorf("%s：%d 个完成事件中只有 %d 个带了路径", c.name, c.total, c.with)
+		}
 	}
 }

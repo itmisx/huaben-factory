@@ -27,6 +27,12 @@ export const panelImage = reactive<Record<string, string>>({})
  */
 export const panelRev = reactive<Record<string, number>>({})
 export const lineState = reactive<Record<string, string>>({})
+
+/** 与出图同理：合成完的句子靠事件带回的路径先能试听，不必等整步跑完。 */
+export const lineAudio = reactive<Record<string, string>>({})
+
+/** 某格正在第几次重试。限流退避可能等十几秒，界面得能分清等待与卡死。 */
+export const panelAttempt = reactive<Record<string, number>>({})
 export const lastError = ref('')
 
 let off: (() => void) | null = null
@@ -40,6 +46,8 @@ export async function openStory(projectId: string, storyId: string) {
   for (const k of Object.keys(panelState)) delete panelState[k]
   for (const k of Object.keys(panelImage)) delete panelImage[k]
   for (const k of Object.keys(panelRev)) delete panelRev[k]
+  for (const k of Object.keys(panelAttempt)) delete panelAttempt[k]
+  for (const k of Object.keys(lineAudio)) delete lineAudio[k]
   for (const k of Object.keys(lineState)) delete lineState[k]
 
   const s = await attempt(() => StoryService.Get(projectId, storyId))
@@ -71,11 +79,14 @@ function attach(storyId: string) {
         if (d.state === 'done') {
           if (d.imageUrl) panelImage[d.panelId] = d.imageUrl
           panelRev[d.panelId] = (panelRev[d.panelId] ?? 0) + 1
+          delete panelAttempt[d.panelId]
         }
+        if (d.attempt) panelAttempt[d.panelId] = d.attempt
         if (d.error) lastError.value = d.error
         break
       case 'line':
         lineState[d.lineKey] = d.state
+        if (d.state === 'done' && d.audioUrl) lineAudio[d.lineKey] = d.audioUrl
         if (d.error) lastError.value = d.error
         break
       case 'compose':

@@ -77,6 +77,13 @@ func (s *Seedream) GeneratePanel(ctx context.Context, req Request) (*Result, err
 			if attempt >= 2 {
 				seed = rand.Int63n(1 << 31)
 			}
+			if req.OnRetry != nil {
+				reason := ""
+				if lastErr != nil {
+					reason = lastErr.Error()
+				}
+				req.OnRetry(attempt, reason)
+			}
 			select {
 			case <-time.After(time.Duration(1<<attempt) * time.Second):
 			case <-ctx.Done():
