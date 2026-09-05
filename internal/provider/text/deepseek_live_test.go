@@ -21,7 +21,7 @@ func TestDeepSeek_真实编剧(t *testing.T) {
 	if mdl == "" {
 		mdl = "deepseek-v4-flash"
 	}
-	d := NewDeepSeek(key, "https://api.deepseek.com", mdl, 180)
+	d := NewDeepSeek(key, "https://api.deepseek.com", mdl, 180, 8192)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
@@ -74,10 +74,10 @@ func TestDeepSeek_探针(t *testing.T) {
 	}
 	ctx := context.Background()
 
-	if err := NewDeepSeek(key, base, "deepseek-chat", 30).Probe(ctx); err != nil {
+	if err := NewDeepSeek(key, base, "deepseek-chat", 30, 8192).Probe(ctx); err != nil {
 		t.Errorf("有效凭据应探通：%v", err)
 	}
-	if err := NewDeepSeek("sk-obviously-wrong", base, "deepseek-chat", 30).Probe(ctx); err == nil {
+	if err := NewDeepSeek("sk-obviously-wrong", base, "deepseek-chat", 30, 8192).Probe(ctx); err == nil {
 		t.Error("无效凭据应探测失败")
 	}
 }
@@ -98,7 +98,7 @@ func TestDeepSeek_中文提示词(t *testing.T) {
 		mdl = "deepseek-chat"
 	}
 
-	sb, err := NewDeepSeek(key, base, mdl, 180).GenerateStoryboard(context.Background(), Input{
+	sb, err := NewDeepSeek(key, base, mdl, 180, 8192).GenerateStoryboard(context.Background(), Input{
 		Topic: "光合作用是怎么回事", DurationTargetS: 18,
 		AspectRatio: model.AspectLandscape, Style: model.StyleColor,
 		Lang: model.PromptLangZH,

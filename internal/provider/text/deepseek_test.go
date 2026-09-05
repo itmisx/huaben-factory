@@ -65,7 +65,7 @@ func srv(t *testing.T, h func(w http.ResponseWriter, r *http.Request, n int)) (*
 		h(w, r, n)
 	}))
 	t.Cleanup(s.Close)
-	return NewDeepSeek("sk-test", s.URL, "test-model", 5), &n
+	return NewDeepSeek("sk-test", s.URL, "test-model", 5, 8192), &n
 }
 
 func TestDeepSeek_429后重试成功(t *testing.T) {
@@ -170,5 +170,45 @@ func TestDeepSeek_取消立即返回(t *testing.T) {
 	case <-done:
 	case <-time.After(3 * time.Second):
 		t.Fatal("取消后没有及时返回")
+	}
+}
+
+func TestDeepSeek_截断要给出可执行的提示(t *testing.T) {
+	fastBackoff(t)
+	d, calls := srv(t, func(w http.ResponseWriter, r *http.Request, n int) {
+		// 半截 JSON + finish_reason=length，正是超出 max_tokens 时的样子
+		out, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{
+			"message":       map[string]any{"content": `{"title":"熊猫","panels":[{"panel_id":"p0`},
+			"finish_reason": "length"}}})
+		w.Write(out)
+	})
+	_, err := d.GenerateStoryboard(context.Background(), testInput())
+	if err == nil {
+		t.Fatal("截断应当报错")
+	}
+	// 此前会掉进 parseAndValidate 报「JSON 解析失败」——与真实原因无关，
+	// 还会白烧几轮重试让模型「修正格式」，而它再来一遍照样截断
+	if !strings.Contains(err.Error(), "截断") {
+		t.Errorf("错误文案没点明截断：%v", err)
+	}
+	if *calls != 1 {
+		t.Errorf("请求 %d 次，截断不该重试", *calls)
+	}
+}
+
+func TestDeepSeek_请求体带上max_tokens(t *testing.T) {
+	fastBackoff(t)
+	in := testInput()
+	var body map[string]any
+	d, _ := srv(t, func(w http.ResponseWriter, r *http.Request, n int) {
+		raw, _ := io.ReadAll(r.Body)
+		json.Unmarshal(raw, &body)
+		io.WriteString(w, validBody(t, in))
+	})
+	if _, err := d.GenerateStoryboard(context.Background(), in); err != nil {
+		t.Fatal(err)
+	}
+	if body["max_tokens"] != float64(8192) {
+		t.Errorf("max_tokens = %v，期望 8192", body["max_tokens"])
 	}
 }

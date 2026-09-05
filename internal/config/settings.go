@@ -14,11 +14,12 @@ import (
 
 // 配置键。集中定义避免各处硬编码字符串。
 const (
-	KeyTextBackend      = "text_backend"
-	KeyDeepSeekModel    = "deepseek_model"
-	KeyDeepSeekBaseURL  = "deepseek_base_url"
-	KeyDeepSeekTimeoutS = "deepseek_timeout_s"
-	KeyPromptLang       = "prompt_lang"
+	KeyTextBackend       = "text_backend"
+	KeyDeepSeekModel     = "deepseek_model"
+	KeyDeepSeekBaseURL   = "deepseek_base_url"
+	KeyDeepSeekTimeoutS  = "deepseek_timeout_s"
+	KeyDeepSeekMaxTokens = "deepseek_max_tokens"
+	KeyPromptLang        = "prompt_lang"
 
 	KeyImageBackend      = "image_backend"
 	KeySeedreamModel     = "seedream_model"
@@ -89,6 +90,9 @@ func Fields() []Field {
 			ShowWhen: map[string][]string{KeyTextBackend: {"deepseek"}}},
 		{Key: KeyDeepSeekTimeoutS, Group: "文本", Label: "请求超时（秒）", Type: "int", Min: 30, Max: 600,
 			ShowWhen: map[string][]string{KeyTextBackend: {"deepseek"}}},
+		{Key: KeyDeepSeekMaxTokens, Group: "文本", Label: "输出上限（tokens）", Type: "int",
+			Min: 0, Max: 32768,
+			Help: "0 表示不限定，由服务端默认值决定。太小会截断分镜，太大可能被服务端拒绝"},
 
 		// ── 图像 ──
 		{Key: KeyPromptLang, Group: "文本", Label: "提示词语言", Type: "select",
@@ -170,7 +174,7 @@ func Fields() []Field {
 func defaults() map[string]string {
 	return map[string]string{
 		KeyTextBackend: "deepseek", KeyDeepSeekModel: "deepseek-v4-flash",
-		KeyDeepSeekBaseURL: "https://api.deepseek.com", KeyDeepSeekTimeoutS: "180",
+		KeyDeepSeekBaseURL: "https://api.deepseek.com", KeyDeepSeekTimeoutS: "180", KeyDeepSeekMaxTokens: "8192",
 		KeyPromptLang: model.DefaultPromptLang,
 
 		// 默认取 5.0：与 2560×1440 的默认出图尺寸配套（5.0 有 ≥3,686,400 像素的下限）。

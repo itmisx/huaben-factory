@@ -20,7 +20,7 @@ func TestAssignVoices_真实编剧线索(t *testing.T) {
 	if mdl == "" {
 		mdl = "deepseek-chat"
 	}
-	sb, err := textprov.NewDeepSeek(key, "https://api.deepseek.com", mdl, 180).
+	sb, err := textprov.NewDeepSeek(key, "https://api.deepseek.com", mdl, 180, 8192).
 		GenerateStoryboard(context.Background(), textprov.Input{
 			Topic: "小蚂蚁和大象比力气", DurationTargetS: 24,
 			AspectRatio: model.AspectLandscape, Style: model.StyleColor,

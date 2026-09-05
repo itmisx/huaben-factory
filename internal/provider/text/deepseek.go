@@ -19,20 +19,22 @@ import (
 // DeepSeek 走 OpenAI 兼容的 /chat/completions，用 response_format=json_object
 // 约束模型输出结构化故事板。
 type DeepSeek struct {
-	APIKey  string
-	BaseURL string
-	Model   string
-	Timeout time.Duration
-	client  *http.Client
+	APIKey    string
+	BaseURL   string
+	Model     string
+	Timeout   time.Duration
+	MaxTokens int
+	client    *http.Client
 }
 
-func NewDeepSeek(apiKey, baseURL, mdl string, timeoutS int) *DeepSeek {
+func NewDeepSeek(apiKey, baseURL, mdl string, timeoutS, maxTokens int) *DeepSeek {
 	if timeoutS <= 0 {
 		timeoutS = 180
 	}
 	return &DeepSeek{
 		APIKey: apiKey, BaseURL: strings.TrimRight(baseURL, "/"), Model: mdl,
-		Timeout: time.Duration(timeoutS) * time.Second,
+		MaxTokens: maxTokens,
+		Timeout:   time.Duration(timeoutS) * time.Second,
 		// 不设 http.Client.Timeout：它是「每请求」的，加上重试后总时长会成倍放大，
 		// 而且触发时 ctx.Err() 为 nil，会被误判成「无法连接」。
 		// 改由每次尝试自己套 context 超时，超时天然带 ctx.Err()，分类更干净。
@@ -115,6 +117,9 @@ type chatReq struct {
 	Messages       []chatMsg      `json:"messages"`
 	ResponseFormat map[string]any `json:"response_format"`
 	Temperature    float64        `json:"temperature"`
+	// MaxTokens 为 0 时不发送：各家 OpenAI 兼容端点的上限不同，
+	// 写死一个值会在换模型时被 400 拒。
+	MaxTokens int `json:"max_tokens,omitempty"`
 }
 
 type chatMsg struct {
@@ -125,6 +130,10 @@ type chatMsg struct {
 type chatResp struct {
 	Choices []struct {
 		Message chatMsg `json:"message"`
+		// FinishReason == "length" 表示输出被 max_tokens 截断。
+		// 不识别它的话，残缺 JSON 会掉进 parseAndValidate 报「解析失败」，
+		// 白烧一轮重试，还报了个与真实原因无关的错。
+		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
 	Error *struct {
 		Message string `json:"message"`
@@ -228,6 +237,7 @@ func (d *DeepSeek) chat(ctx context.Context, msgs []chatMsg) (string, error) {
 		Model: d.Model, Messages: msgs,
 		ResponseFormat: map[string]any{"type": "json_object"},
 		Temperature:    0.7,
+		MaxTokens:      d.MaxTokens,
 	})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
 		d.BaseURL+"/chat/completions", bytes.NewReader(body))
@@ -278,6 +288,11 @@ func (d *DeepSeek) chat(ctx context.Context, msgs []chatMsg) (string, error) {
 	}
 	if len(cr.Choices) == 0 {
 		return "", model.Errf(model.CodeInternal, "DeepSeek 未返回任何结果")
+	}
+	if cr.Choices[0].FinishReason == "length" {
+		// 截断不是「格式没写对」，让模型再来一遍同样会截断。直接给可执行的建议。
+		return "", model.Errf(model.CodeInvalidInput,
+			"编剧输出被截断（超出 max_tokens）。请调低目标时长，或在设置页「文本」组调高输出上限")
 	}
 	return cr.Choices[0].Message.Content, nil
 }

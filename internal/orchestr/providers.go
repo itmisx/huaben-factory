@@ -51,7 +51,8 @@ func BuildProvidersWith(ctx context.Context, cfg *config.Settings, ff ffbin.Info
 			p.Text = textprov.NewDeepSeek(k,
 				cfg.Get(config.KeyDeepSeekBaseURL),
 				cfg.Get(config.KeyDeepSeekModel),
-				cfg.Int(config.KeyDeepSeekTimeoutS, 180))
+				cfg.Int(config.KeyDeepSeekTimeoutS, 180),
+				cfg.Int(config.KeyDeepSeekMaxTokens, 8192))
 			p.PromptLang = cfg.Get(config.KeyPromptLang)
 			rd.Text = true
 		} else {
