@@ -320,7 +320,8 @@ func assignVoices(sb *model.Storyboard, narrator string) {
 		v := ttsprov.Pick(ttsprov.Hint{
 			Gender:  c.Gender,
 			Age:     c.Age,
-			Persona: c.Persona + " " + c.AppearanceCN,
+			Persona: c.Persona,
+			Desc:    c.AppearanceCN,
 		}, used, c.ID)
 		c.VoiceID = v.ID
 		used[v.ID] = true
@@ -401,6 +402,10 @@ func (r *Runner) runImage(ctx context.Context, st *model.Story, dir string, only
 }
 
 func (r *Runner) runAudio(ctx context.Context, st *model.Story, dir string, only []string) error {
+	// 补配音色：分镜产出时就该配好，但早于该功能生成的故事、以及编剧漏给线索的
+	// 角色都会是空的。在这里兜一次，免得非要重跑一遍分镜才能拿到逐角色音色。
+	assignVoices(st.Storyboard, r.providers().TTSVoice)
+
 	sb := st.Storyboard
 	if sb == nil {
 		return model.Errf(model.CodeSchemaInvalid, "缺少故事板")

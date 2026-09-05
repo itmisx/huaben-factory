@@ -345,3 +345,24 @@ func (s *StoryService) RevealArtifact(projectID, storyID, rel string) error {
 // Voices 返回可选音色目录，供角色页做下拉手动改。
 // 自动选出的那把不一定次次贴切，得让人一眼看到候选并换掉。
 func (s *StoryService) Voices() []tts.VoiceInfo { return tts.Catalog() }
+
+// SetCharacterVoice 手动指定某角色的音色；传空串表示退回默认音色。
+//
+// 音色不是编剧的产出而是用户的选择，因此单独一个入口写回，
+// 不走 UpdateStoryIn——那份入参一改就会作废后续阶段，而换音色只影响配音。
+func (s *StoryService) SetCharacterVoice(projectID, storyID, charID, voiceID string) error {
+	st, err := s.deps.Store.LoadStory(projectID, storyID)
+	if err != nil {
+		return err
+	}
+	if st.Storyboard == nil {
+		return model.Errf(model.CodeNotFound, "尚无故事板")
+	}
+	for i := range st.Storyboard.Characters {
+		if st.Storyboard.Characters[i].ID == charID {
+			st.Storyboard.Characters[i].VoiceID = voiceID
+			return s.deps.Store.SaveStory(st)
+		}
+	}
+	return model.Errf(model.CodeNotFound, "角色不存在：%s", charID)
+}

@@ -70,32 +70,72 @@ func Catalog() []VoiceInfo {
 type Hint struct {
 	Gender  string
 	Age     string
-	Persona string // 自由文本，与 Traits 做包含匹配
+	Persona string // 气质关键词，短，可做单字近义匹配
+	Desc    string // 形象描述，长，只做整词匹配——见 traitScore
 	Narrat  bool   // 旁白
 }
 
-// traitScore 计算气质契合度。
-//
-// 只做整词包含是不够的：中文近义词常常只差一个字（「沉稳」对「沉静」、
-// 「憨厚」对「敦厚」），整词匹配全部落空，结果是同性别同年龄的候选一律同分，
-// 只能靠散列瞎选——实测「温和、憨厚、沉稳」的大象因此选到了「活力小哥」。
-// 故整词命中记 3 分，单字重合记 1 分，让近义词也能把分数拉开。
-func traitScore(v VoiceInfo, persona string) int {
-	if persona == "" {
+// 年龄由近及远：相邻档位还能凑合，隔得远就不行。
+// 「少年」配到「中年」的音色，听感差得比气质不合远得多。
+var ageOrder = []string{"儿童", "少年", "青年", "中年", "老年"}
+
+func ageScore(want, got string) int {
+	if want == "" || got == "" {
 		return 0
 	}
+	wi, gi := -1, -1
+	for i, a := range ageOrder {
+		if a == want {
+			wi = i
+		}
+		if a == got {
+			gi = i
+		}
+	}
+	if wi < 0 || gi < 0 {
+		return 0
+	}
+	switch d := wi - gi; {
+	case d == 0:
+		return 5
+	case d == 1 || d == -1:
+		return 2
+	default:
+		return 0
+	}
+}
+
+// traitScore 计算气质契合度，上限 traitCap。
+//
+// 只做整词包含是不够的：中文近义词常常只差一个字（「沉稳」对「沉静」、
+// 「憨厚」对「敦厚」），整词匹配全部落空，同性别同年龄的候选便一律同分，
+// 只能靠散列瞎选——实测「温和、憨厚、沉稳」的大象因此选到了「活力小哥」。
+// 故对 Persona 允许单字近义匹配。
+//
+// 但形象描述（Desc）只做整词匹配：那是一整段中文，单字重合会乱命中，
+// 实测「女/少年」的角色因此被「温柔妈妈」（女/中年）顶掉了「邻家女孩」
+// （女/少年）。同理设上限，气质再贴切也不该盖过性别与年龄。
+const traitCap = 4
+
+func traitScore(v VoiceInfo, h Hint) int {
 	n := 0
 	for _, t := range v.Traits {
-		if strings.Contains(persona, t) {
+		switch {
+		case h.Persona != "" && strings.Contains(h.Persona, t):
 			n += 3
-			continue
-		}
-		for _, r := range t {
-			if strings.ContainsRune(persona, r) {
-				n++
-				break // 一个词至多记一次，避免叠字词虚高
+		case h.Desc != "" && strings.Contains(h.Desc, t):
+			n += 2
+		case h.Persona != "":
+			for _, r := range t {
+				if strings.ContainsRune(h.Persona, r) {
+					n++ // 一个词至多记一次，避免叠字词虚高
+					break
+				}
 			}
 		}
+	}
+	if n > traitCap {
+		n = traitCap
 	}
 	return n
 }
@@ -106,13 +146,11 @@ func score(v VoiceInfo, h Hint) int {
 	if h.Gender != "" && v.Gender == h.Gender {
 		n += 6
 	}
-	if h.Age != "" && v.Age == h.Age {
-		n += 3
-	}
+	n += ageScore(h.Age, v.Age)
 	if h.Narrat == v.Narrat {
 		n += 4
 	}
-	return n + traitScore(v, h.Persona)
+	return n + traitScore(v, h)
 }
 
 // Pick 依线索挑一个音色，跳过 used 里已被占用的。

@@ -89,6 +89,23 @@ function voiceLabel(id?: string): string {
   return v ? `${v.name} · ${v.gender} · ${v.age}` : id
 }
 
+/** 只取音色名，给列表用——列表窄，塞不下性别年龄。 */
+function voiceName(id?: string): string {
+  if (!id) return ''
+  return voices.value.find((x) => x.id === id)?.name ?? id
+}
+
+/** 手动改音色。写回故事板，后续配音即按它合成。 */
+async function onVoice(charID: string, e: Event) {
+  const s = story.value
+  if (!s) return
+  const id = (e.target as HTMLSelectElement).value
+  const r = await attempt(() => StoryService.SetCharacterVoice(s.projectId, s.storyId, charID, id))
+  if (r === null) return
+  const c = characters.value.find((x) => x.id === charID)
+  if (c) c.voice_id = id
+}
+
 function charLines(id: string): number {
   return panels.value.reduce(
     (n, p) => n + (p.lines ?? []).filter((l) => l.speaker === id).length, 0)
@@ -137,7 +154,7 @@ function charLines(id: string): number {
           >
             <div class="pid mono">{{ c.id }}</div>
             <div class="name">{{ c.name }}</div>
-            <div class="note mono">{{ appearsIn(c.id).length }} 格</div>
+            <div class="note">{{ voiceName(c.voice_id) || '待配音色' }}</div>
           </li>
           <li v-if="!characters.length" class="hint note">本篇全为旁白，无出场角色</li>
         </ul>
@@ -200,12 +217,18 @@ function charLines(id: string): number {
             <h3>{{ currentChar.name }}</h3>
             <p class="note mono">{{ currentChar.id }}</p>
             <p class="note">出场 {{ appearsIn(currentChar.id).length }} 格 · {{ charLines(currentChar.id) }} 句</p>
-            <span v-if="currentChar.voice_id" class="badge idle" :title="currentChar.voice_id">
-              {{ voiceLabel(currentChar.voice_id) }}
-            </span>
-            <span v-else class="badge idle">用默认音色</span>
           </div>
         </div>
+
+        <label class="field mt">
+          <span>音色（依择音线索自动匹配，每个角色一把，可改）</span>
+          <select :value="currentChar.voice_id || ''" @change="onVoice(currentChar.id, $event)">
+            <option value="">用默认音色（与旁白同声）</option>
+            <option v-for="v in voices" :key="v.id" :value="v.id">
+              {{ v.name }} · {{ v.gender }} · {{ v.age }} · {{ (v.traits ?? []).join(' ') }}
+            </option>
+          </select>
+        </label>
 
         <div v-if="currentChar.gender || currentChar.persona" class="hints mt">
           <span class="note">择音线索</span>

@@ -85,6 +85,16 @@ export function Run(projectID: string, storyID: string, req: orchestr$0.RunReque
 }
 
 /**
+ * SetCharacterVoice 手动指定某角色的音色；传空串表示退回默认音色。
+ * 
+ * 音色不是编剧的产出而是用户的选择，因此单独一个入口写回，
+ * 不走 UpdateStoryIn——那份入参一改就会作废后续阶段，而换音色只影响配音。
+ */
+export function SetCharacterVoice(projectID: string, storyID: string, charID: string, voiceID: string): $CancellablePromise<void> {
+    return $Call.ByID(4029400387, projectID, storyID, charID, voiceID);
+}
+
+/**
  * Update 保存基本信息，并返回**被置为失效的阶段列表**供前端就地提示。
  * 不同字段的波及范围不同，这里是唯一的判定处——前端不得自行推断（PRD FR-8.2c）。
  */

@@ -110,3 +110,53 @@ func TestAssignVoices_无线索也不留空(t *testing.T) {
 		t.Error("缺线索时两个角色分到了同一把音色")
 	}
 }
+
+// 年龄必须压过气质。用例数据取自实机产出的一话，不是编的。
+//
+// 实测撞到过：「女/少年」的朵朵配到了「温柔妈妈」（女/中年）。她的气质是
+// 「温柔 安静」，而「温柔妈妈」的标签里正好有「温柔」——整词命中。旧算法里
+// 年龄只值 3 分、气质整词值 3 分，于是它与「邻家女孩」（女/少年）同为 13 分，
+// 靠散列随机选中了中年那把。少年配中年的音色，听感差得比气质不合远得多，
+// 故改为年龄同档 5 分、相邻 2 分、隔档 0 分，并给气质封顶。
+func TestAssignVoices_年龄优先于气质(t *testing.T) {
+	sb := chars(model.Character{
+		ID: "duoduo", Name: "朵朵", Gender: "女", Age: "少年",
+		Persona:      "温柔 安静",
+		AppearanceCN: "小巧身材的卡通变色龙，圆眼睛周围有橙色花纹，短卷尾巴，身上带有橙色小圆点",
+	})
+	assignVoices(sb, narratorVoice)
+
+	byID := map[string]ttsprov.VoiceInfo{}
+	for _, v := range ttsprov.Catalog() {
+		byID[v.ID] = v
+	}
+	got := byID[sb.Characters[0].VoiceID]
+	if got.Age == "中年" || got.Age == "老年" {
+		t.Errorf("少年角色配到了 %s 的音色「%s」", got.Age, got.Name)
+	}
+}
+
+// 每个角色一把音色，且都不是旁白那把——这是「逐角色配音」的全部含义。
+func TestAssignVoices_逐角色而非全篇一色(t *testing.T) {
+	sb := chars(
+		model.Character{ID: "a", Name: "甲", Gender: "男", Age: "儿童", Persona: "活泼"},
+		model.Character{ID: "b", Name: "乙", Gender: "女", Age: "少年", Persona: "文静"},
+		model.Character{ID: "c", Name: "丙", Gender: "男", Age: "中年", Persona: "沉稳"},
+		model.Character{ID: "d", Name: "丁", Gender: "女", Age: "青年", Persona: "开朗"},
+	)
+	assignVoices(sb, narratorVoice)
+
+	set := map[string]bool{}
+	for _, c := range sb.Characters {
+		if c.VoiceID == narratorVoice {
+			t.Errorf("角色 %s 与旁白同声", c.Name)
+		}
+		if set[c.VoiceID] {
+			t.Errorf("音色 %s 被多个角色共用", c.VoiceID)
+		}
+		set[c.VoiceID] = true
+	}
+	if len(set) != len(sb.Characters) {
+		t.Errorf("%d 个角色只用到 %d 把音色", len(sb.Characters), len(set))
+	}
+}
