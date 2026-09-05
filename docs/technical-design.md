@@ -932,6 +932,20 @@ type FfmpegInfo struct {
 | 合成 | `ffmpeg_path`、`burn_subtitles`、`render_fps`、`video_width`、`video_height`、`subtitle_font_size`、`subtitle_bottom_margin`、`enable_motion` |
 | 资源 | `image_api_concurrency`、`tts_concurrency`、`budget_warn_cny` |
 
+#### 5.10.2 错误码要指对方向
+
+同一个 HTTP 状态码常常对应多种成因，按状态码笼统归类会把人引向错误的排查方向。
+实机排查中撞到三次，均已按服务端给的业务码细分：
+
+| 现象 | 笼统归类会说 | 实际成因 | 现在的报法 |
+|---|---|---|---|
+| 方舟生图 403 | 凭据无效 | `AccountOverdueError` 账户欠费 | `ACCOUNT_OVERDUE`：凭据有效，充值即可恢复 |
+| 豆包语音 403 | 密钥错误 | `45000030` 该 Key 未获授权用此资源 | 提示去控制台开通并为该 Key 勾选资源 |
+| 豆包语音 45002001 | 鉴权失败（45 段） | 文本为空，属参数类 | `INVALID_INPUT`；探针据此判定鉴权已通过 |
+
+原则：**先取服务端的业务码，取不到再退回 HTTP 状态码**；报错里带上服务端原文，
+排查时不必再复现一次请求。
+
 ### 5.11 日志与错误码（`internal/logx`）
 
 - `log/slog` + 自实现滚动（单文件 10MB × 5）写 `~/.huaben-factory/logs/app.log`；

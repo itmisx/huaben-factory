@@ -12,6 +12,7 @@ const (
 	CodeArkKeyInvalid      = "ARK_KEY_INVALID"
 	CodeTTSAuthFailed      = "TTS_AUTH_FAILED"
 	CodeRateLimit          = "RATE_LIMIT"
+	CodeAccountOverdue     = "ACCOUNT_OVERDUE"  // 账户欠费：凭据有效，充值即可恢复，不该引去改配置
 	CodeContentRejected    = "CONTENT_REJECTED" // 内容审核未通过：原样重试必然再失败，须引导改写提示词
 	CodeNetworkUnreachable = "NETWORK_UNREACHABLE"
 	CodeFfmpegMissing      = "FFMPEG_MISSING"

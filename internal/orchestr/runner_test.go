@@ -242,3 +242,72 @@ func TestRun_单格重跑只动该格(t *testing.T) {
 		t.Fatal("目标格标识异常")
 	}
 }
+
+// extTTS 模拟真实 Provider 的行为：按自己的输出格式改写扩展名。
+// openspeech 出的是 mp3，而编排层请求的是 .wav。
+type extTTS struct{ ext string }
+
+func (e extTTS) ID() string { return "ext" }
+func (e extTTS) ListVoices(context.Context) ([]ttsfake.Voice, error) {
+	return nil, nil
+}
+func (e extTTS) Synthesize(_ context.Context, req ttsfake.Request) (*ttsfake.Result, error) {
+	out := strings.TrimSuffix(req.OutPath, filepath.Ext(req.OutPath)) + e.ext
+	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(out, []byte("not really audio"), 0o644); err != nil {
+		return nil, err
+	}
+	return &ttsfake.Result{Path: out, DurationS: 1.5, Engine: "ext"}, nil
+}
+
+// 编排层必须记录 Provider 实际写出的路径，而不是自己拼的请求路径。
+//
+// 曾经记的是请求路径：openspeech 写出 .mp3，故事里却记成 .wav，于是
+// ffprobe 量到的是不存在或上一次遗留的文件（时长 0 或诡异的旧值），
+// 合成阶段也会混错音轨——整条链路“成功”了，产物却是错的。
+func TestRunAudio_记录实际产物路径(t *testing.T) {
+	st, runner, _ := setup(t)
+	prov := *runner.providers()
+	prov.TTS = extTTS{ext: ".mp3"}
+	runner.SetProviders(prov)
+
+	if _, err := st.CreateProject("p1", "科普系列", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	story, err := st.CreateStory("p1", "s1", "光合作用是什么", "用白板漫画讲光合作用", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	story.Storyboard = &model.Storyboard{Version: 1, DurationTargetS: 18,
+		AspectRatio: model.AspectLandscape, Style: model.StyleMono}
+	if err := st.SaveStory(story); err != nil {
+		t.Fatal(err)
+	}
+	// 跑全链路：audio 的前置是 storyboard，单点 audio 会因前置未完成而不执行
+	if err := runner.Run("p1", "s1", RunRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, runner, "s1")
+
+	got, err := st.LoadStory("p1", "s1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var checked int
+	for _, pn := range got.Storyboard.Panels {
+		for _, ln := range pn.Lines {
+			if ln.AudioFile == "" {
+				continue
+			}
+			checked++
+			if filepath.Ext(ln.AudioFile) != ".mp3" {
+				t.Errorf("记录的是请求路径而非实际产物：%s", ln.AudioFile)
+			}
+		}
+	}
+	if checked == 0 {
+		t.Fatal("没有任何台词产出音频，用例未覆盖到目标路径")
+	}
+}

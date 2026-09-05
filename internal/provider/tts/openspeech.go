@@ -47,6 +47,9 @@ const (
 	codeStreamDone = 20000000
 	// 密钥有效但未被授权使用该 resource id（≠ 密钥错误）
 	codeResourceNotGranted = 45000030
+	// 文本为空被参数校验拒绝。它落在 45 段内，但属于参数类而非鉴权类——
+	// 探针正是靠它确认「鉴权已通过」，误判成鉴权失败会让通道一直显示不可用。
+	codeNoReadableText = 45002001
 )
 
 func NewOpenSpeech(apiKey, baseURL, resourceID string) *OpenSpeech {
@@ -247,8 +250,17 @@ func (o *OpenSpeech) classify(status int, body string) error {
 	}
 }
 
+// classifyCode 把服务端业务码映射成应用错误码。
+//
+// 45 段**不是**清一色的鉴权错误：4500 00xx 是密钥与授权，4500 20xx 是参数。
+// 按整段归类会把「文本为空」误报成「鉴权失败」，把人引向错误的排查方向。
 func (o *OpenSpeech) classifyCode(code int, msg string) error {
 	switch {
+	case code == codeNoReadableText, code/10000 == 4500_2:
+		return model.Errf(model.CodeInvalidInput, "豆包语音拒绝请求（%d）：%s", code, msg)
+	case code/1000000 == 55:
+		// 55xxxxxx：参数之间不自洽，如 resource id 与音色不匹配
+		return model.Errf(model.CodeInvalidInput, "豆包语音参数不匹配（%d）：%s", code, msg)
 	case code == codeResourceNotGranted:
 		// 最容易被误读成「密钥错了」的一类：密钥有效，只是没被授权用这个模型。
 		// 报错必须点明该去开通授权，而不是让人反复核对密钥。

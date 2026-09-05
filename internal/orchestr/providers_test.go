@@ -136,3 +136,34 @@ func TestBuildProviders_默认音色按引擎取值(t *testing.T) {
 		t.Errorf("ark_realtime 应取自己的音色键，实得 %q", p2.TTSVoice)
 	}
 }
+
+// 出图与成片的尺寸必须来自配置。曾经写死在阶段函数里：出图固定 768×576，
+// 而 Seedream 5.0 有 ≥3,686,400 像素的下限，于是设置页配得再对，每一格
+// 仍会被服务端以 "image size must be at least 3686400 pixels" 拒绝。
+func TestBuildProviders_渲染参数来自配置(t *testing.T) {
+	cfg := newCfg(t, map[string]string{
+		config.KeyPanelWidth:   "3200",
+		config.KeyPanelHeight:  "1800",
+		config.KeyVideoWidth:   "1280",
+		config.KeyVideoHeight:  "720",
+		config.KeyRenderFPS:    "24",
+		config.KeyBurnSubtitle: "false",
+	})
+	p, _ := BuildProviders(context.Background(), cfg)
+	got := p.Render
+	want := Render{PanelW: 3200, PanelH: 1800, VideoW: 1280, VideoH: 720, FPS: 24, BurnSubs: false}
+	if got != want {
+		t.Errorf("渲染参数 = %+v，期望 %+v", got, want)
+	}
+}
+
+// 默认配置下的出图尺寸必须过 Seedream 5.0 的像素下限，否则开箱即每格失败。
+func TestBuildProviders_默认出图尺寸过像素下限(t *testing.T) {
+	cfg := newCfg(t, nil)
+	p, _ := BuildProviders(context.Background(), cfg)
+	const min = 3686400
+	if px := p.Render.PanelW * p.Render.PanelH; px < min {
+		t.Errorf("默认出图 %d×%d = %d 像素，低于下限 %d",
+			p.Render.PanelW, p.Render.PanelH, px, min)
+	}
+}

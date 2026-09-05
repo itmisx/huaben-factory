@@ -126,9 +126,19 @@ func (s *Seedream) once(ctx context.Context, req Request, seed int64) (*Result, 
 	defer resp.Body.Close()
 	data, _ := io.ReadAll(resp.Body)
 
+	// 403 不都是凭据问题：账户欠费同样返回 403，若一律报「凭据无效」，
+	// 用户会去反复核对一把完全正确的密钥。先看服务端给的 error.code。
+	var ev imgResp
+	_ = json.Unmarshal(data, &ev)
+	if ev.Error != nil && ev.Error.Code == "AccountOverdueError" {
+		return nil, model.Errf(model.CodeAccountOverdue,
+			"火山方舟账户欠费，生图被拒。凭据本身有效，充值后即可恢复")
+	}
+
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
-		return nil, model.Errf(model.CodeArkKeyInvalid, "火山方舟凭据无效或无权访问该模型")
+		return nil, model.Errf(model.CodeArkKeyInvalid,
+			"火山方舟凭据无效或无权访问该模型：%s", truncateBody(errMessage(data), 160))
 	case resp.StatusCode == http.StatusTooManyRequests:
 		return nil, model.Errf(model.CodeRateLimit, "生图触发限流")
 	case resp.StatusCode >= 500:
@@ -260,6 +270,10 @@ func (s *Seedream) Probe(ctx context.Context) error {
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
 
+	if ev := errMessage(raw); strings.Contains(ev, "overdue") {
+		return model.Errf(model.CodeAccountOverdue,
+			"火山方舟账户欠费。凭据本身有效，充值后即可恢复")
+	}
 	switch resp.StatusCode {
 	case http.StatusUnauthorized, http.StatusForbidden:
 		return model.Errf(model.CodeArkKeyInvalid, "火山方舟凭据无效（%d）", resp.StatusCode)
@@ -282,4 +296,14 @@ func truncateBody(s string, n int) string {
 		return s
 	}
 	return s[:n] + "…"
+}
+
+// errMessage 取出服务端的 error.message，取不到就原样返回。
+// 报错里带上它，排查时不必再自己复现一次请求。
+func errMessage(data []byte) string {
+	var r imgResp
+	if json.Unmarshal(data, &r) == nil && r.Error != nil && r.Error.Message != "" {
+		return r.Error.Message
+	}
+	return string(data)
 }

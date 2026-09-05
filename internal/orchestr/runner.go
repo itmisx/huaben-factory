@@ -31,6 +31,35 @@ type Providers struct {
 	// 是为了让编排层不依赖 config，也让设置页保存后的热替换一并生效。
 	TTSVoice string
 	TTSSpeed float64
+
+	// Render 同理：出图与成片的尺寸参数一律由配置决定，编排层不得写死。
+	Render Render
+}
+
+// Render 是出图与成片的尺寸参数。
+//
+// 这些值曾直接写死在各阶段函数里（出图 768×576、成片 1920×1080、30fps），
+// 于是设置页改了也不生效——出图尺寸尤其致命：Seedream 5.0 有像素下限，
+// 写死的 768×576 会让每一格都被服务端拒绝。
+type Render struct {
+	PanelW, PanelH int
+	VideoW, VideoH int
+	FPS            int
+	BurnSubs       bool
+}
+
+// withDefaults 兜住零值：测试里构造的 Providers 往往不填 Render。
+func (r Render) withDefaults() Render {
+	if r.PanelW <= 0 || r.PanelH <= 0 {
+		r.PanelW, r.PanelH = 2560, 1440
+	}
+	if r.VideoW <= 0 || r.VideoH <= 0 {
+		r.VideoW, r.VideoH = 1920, 1080
+	}
+	if r.FPS <= 0 {
+		r.FPS = 30
+	}
+	return r
 }
 
 // Gates 是并发闸。生图与语音是网络 I/O，可小并发；
@@ -262,7 +291,8 @@ func (r *Runner) runImage(ctx context.Context, st *model.Story, dir string, only
 	if sb == nil {
 		return model.Errf(model.CodeSchemaInvalid, "缺少故事板")
 	}
-	w, h := 768, 576
+	rd := r.providers().Render.withDefaults()
+	w, h := rd.PanelW, rd.PanelH
 	if sb.AspectRatio == model.AspectPortrait {
 		w, h = h, w
 	}
@@ -369,15 +399,28 @@ func (r *Runner) runAudio(ctx context.Context, st *model.Story, dir string, only
 						State: "failed", Error: err.Error()})
 					return nil
 				}
+				// 一律以 Provider 实际写出的路径为准：请求里的 OutPath 只是建议，
+				// Provider 会按自己的输出格式改扩展名（openspeech 出的是 mp3）。
+				// 沿用请求路径会让 ffprobe 量到不存在或上一次遗留的文件——
+				// 表现为时长为 0，或诡异地量到旧值，而合成阶段也会混错音轨。
+				actual := res.Path
+				if actual == "" {
+					actual = out
+				}
+				relActual, rerr := filepath.Rel(dir, actual)
+				if rerr != nil {
+					relActual = rel
+				}
+
 				// 时长以 ffprobe 实测为准，Provider 给的只是参考值
 				d := res.DurationS
 				if r.providers().FfprobePath != "" {
-					if probed, perr := pipeline.ProbeDuration(gctx, r.providers().FfprobePath, out); perr == nil {
+					if probed, perr := pipeline.ProbeDuration(gctx, r.providers().FfprobePath, actual); perr == nil {
 						d = probed
 					}
 				}
 				mu.Lock()
-				ln.AudioFile = rel
+				ln.AudioFile = relActual
 				ln.DurationS = &d
 				mu.Unlock()
 				r.bus.Line(LineEvent{StoryID: st.StoryID, LineKey: key, State: "done", DurationS: &d})
@@ -412,13 +455,14 @@ func (r *Runner) runCompose(ctx context.Context, st *model.Story, dir string) er
 	defer r.gates.release(r.gates.Local)
 
 	r.bus.Compose(ComposeEvent{StoryID: st.StoryID, State: "running", Progress: 0})
-	w, h := 1920, 1080
+	rd := r.providers().Render.withDefaults()
+	w, h := rd.VideoW, rd.VideoH
 	if st.Storyboard != nil && st.Storyboard.AspectRatio == model.AspectPortrait {
 		w, h = h, w
 	}
 	var lastPct int
 	_, err := r.providers().Composer.Compose(ctx, composerprov.Request{
-		Story: st, Dir: dir, Width: w, Height: h, FPS: 30, BurnSubs: true,
+		Story: st, Dir: dir, Width: w, Height: h, FPS: rd.FPS, BurnSubs: rd.BurnSubs,
 	}, func(p float64) {
 		// 事件按 2% 粒度节流，避免高频事件淹没前端
 		if pct := int(p * 100); pct >= lastPct+2 || pct >= 100 {

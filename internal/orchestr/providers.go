@@ -102,6 +102,14 @@ func BuildProviders(ctx context.Context, cfg *config.Settings) (Providers, Ready
 	}
 
 	p.TTSSpeed = cfg.Float(config.KeyTTSSpeed, 1.0)
+	p.Render = Render{
+		PanelW:   cfg.Int(config.KeyPanelWidth, 2560),
+		PanelH:   cfg.Int(config.KeyPanelHeight, 1440),
+		VideoW:   cfg.Int(config.KeyVideoWidth, 1920),
+		VideoH:   cfg.Int(config.KeyVideoHeight, 1080),
+		FPS:      cfg.Int(config.KeyRenderFPS, 30),
+		BurnSubs: cfg.Bool(config.KeyBurnSubtitle),
+	}
 
 	// ── 合成 ──
 	ff := ffbin.Detect(ctx, cfg.Get(config.KeyFfmpegPath))
