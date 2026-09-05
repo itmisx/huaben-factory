@@ -20,7 +20,6 @@ type SystemService struct {
 	app       *application.App
 	version   string
 	buildTime string
-	ff        ffbin.Cache
 }
 
 // NewSystemServiceLazy 先建实例，app 稍后注入。
@@ -39,7 +38,7 @@ func AttachApp(s *SystemService, app *application.App, version, buildTime string
 // 而 ServiceStartup 返回 error 会阻止应用启动。
 func (s *SystemService) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
 	go func() {
-		info := s.ff.Refresh(ctx, "")
+		info := s.deps.FF.Refresh(ctx, "")
 		s.deps.Bus.Emit(orchestr.TopicFfmpeg, info)
 	}()
 	return nil
@@ -92,16 +91,16 @@ func (s *SystemService) RevealInFolder(path string) error {
 
 // FfmpegStatus 返回缓存的探测结果；尚未探测完时即时探一次。
 func (s *SystemService) FfmpegStatus() ffbin.Info {
-	if info, ok := s.ff.Get(); ok {
+	if info, ok := s.deps.FF.Get(); ok {
 		return info
 	}
-	return s.ff.Refresh(context.Background(), "")
+	return s.deps.FF.Refresh(context.Background(), "")
 }
 
 // RedetectFfmpeg 供设置页的「重新检测」按钮调用。
 // ffmpegPath 为用户手动指定的可执行文件路径，可为空。
 func (s *SystemService) RedetectFfmpeg(ffmpegPath string) ffbin.Info {
-	info := s.ff.Refresh(context.Background(), ffmpegPath)
+	info := s.deps.FF.Refresh(context.Background(), ffmpegPath)
 	s.deps.Bus.Emit(orchestr.TopicFfmpeg, info)
 	return info
 }

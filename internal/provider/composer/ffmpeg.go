@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"image/jpeg"
 	"io"
 	"os"
 	"os/exec"
@@ -219,20 +220,62 @@ func (f *FFmpeg) Compose(ctx context.Context, req Request, onProgress Progress) 
 	// 各不相同。抽一张真实首帧当 poster，比让平台各自决定要稳。
 	// 抽帧失败不算合成失败——成片已经在了，封面只是锦上添花。
 	poster := filepath.Join(req.Dir, "output", "poster.jpg")
-	if err := f.extractPoster(ctx, out, poster); err != nil {
+	if err := ExtractPoster(ctx, f.Bin, out, poster); err != nil {
 		poster = ""
 	}
 	return &Result{Path: out, PosterPath: poster, Engine: "ffmpeg"}, nil
 }
 
-// extractPoster 抽取成片的首帧。
+// posterOffsets 是抽帧的候选时间点（秒）。
 //
-// -ss 放在 -i 之前走的是快速定位，对首帧足够；-frames:v 1 只解一帧，
-// 十几毫秒的事，不值得为它加进度回调。
-func (f *FFmpeg) extractPoster(ctx context.Context, video, out string) error {
-	cmd := exec.CommandContext(ctx, f.Bin,
+// 不能取 0：每格入场都带 0.2s 淡入（见 Compose 里的 fade=t=in），更早的版本
+// 还在片头留了一段黑场，于是「首帧」必然是纯黑的一张——封面功能上线后仍然
+// 看不到封面，根因就在这里。改从淡入之后开始试，逐个后退，取第一张不全黑的。
+// 末尾留 0 兜底：真的每一张都黑，也要留下一个文件，而不是什么都没有。
+var posterOffsets = []string{"0.35", "0.8", "2", "0"}
+
+// ExtractPoster 抽一张能当封面的帧。
+//
+// 做成包级函数而非 Provider 接口方法：合成之外还有一处要用它——早于封面功能
+// 合成的老成片，需要在被访问时补一张。那条路径上没有 Provider，只有一个
+// ffmpeg 路径，为它扩接口还要给 Fake 补空实现，不划算。
+func ExtractPoster(ctx context.Context, bin, video, out string) error {
+	if bin == "" {
+		return model.Errf(model.CodeFfmpegMissing, "未配置 ffmpeg 路径")
+	}
+	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+		return model.Wrap(err, model.CodeInternal, "无法创建封面目录")
+	}
+	var lastErr error
+	got := false
+	for _, ss := range posterOffsets {
+		if err := grabFrame(ctx, bin, video, out, ss); err != nil {
+			lastErr = err
+			continue
+		}
+		got = true
+		if !NearlyBlack(out) {
+			return nil
+		}
+	}
+	if got {
+		// 每个候选都是黑的：这片子本身就暗，留最后一张也好过没有
+		return nil
+	}
+	if lastErr == nil {
+		lastErr = model.Errf(model.CodeFfmpegFailed, "抽帧未产出任何帧")
+	}
+	return lastErr
+}
+
+// grabFrame 抽取 ss 时刻的一帧。
+//
+// -ss 放在 -i 之前走的是快速定位，对靠近片头的几个候选足够；-frames:v 1
+// 只解一帧，十几毫秒的事，不值得为它加进度回调。
+func grabFrame(ctx context.Context, bin, video, out, ss string) error {
+	cmd := exec.CommandContext(ctx, bin,
 		"-y", "-hide_banner", "-loglevel", "error",
-		"-ss", "0", "-i", video, "-frames:v", "1", "-q:v", "3", out)
+		"-ss", ss, "-i", video, "-frames:v", "1", "-q:v", "3", out)
 	if err := cmd.Run(); err != nil {
 		return err
 	}
@@ -240,6 +283,48 @@ func (f *FFmpeg) extractPoster(ctx context.Context, video, out string) error {
 		return model.Errf(model.CodeFfmpegFailed, "封面为空")
 	}
 	return nil
+}
+
+// blackLuma 是「基本全黑」的平均亮度阈值。
+// 限制范围（limited range）的纯黑解出来是 16，留一点余量。
+const blackLuma = 24
+
+// NearlyBlack 判断一张 JPEG 是否基本全黑。
+// 读不出来按「不黑」处理：判黑只用于挑更好的候选，不该因为解码失败丢掉已有的图。
+func NearlyBlack(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	img, err := jpeg.Decode(f)
+	if err != nil {
+		return false
+	}
+	b := img.Bounds()
+	if b.Empty() {
+		return false
+	}
+	// 隔行隔列采样：1920x1080 全解一遍纯属浪费，抽 ~2000 个点足够判黑
+	stepX := maxI(b.Dx()/48, 1)
+	stepY := maxI(b.Dy()/40, 1)
+	var sum, n uint64
+	for y := b.Min.Y; y < b.Max.Y; y += stepY {
+		for x := b.Min.X; x < b.Max.X; x += stepX {
+			r, g, bl, _ := img.At(x, y).RGBA()
+			// Rec.601 亮度；RGBA() 返回 16 位，右移 8 位回到 0–255
+			sum += uint64((299*r + 587*g + 114*bl) / 1000 >> 8)
+			n++
+		}
+	}
+	return n > 0 && sum/n < blackLuma
+}
+
+func maxI(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
 }
 
 // parseProgress 解析 -progress 的 key=value 流。

@@ -17,6 +17,33 @@ const muted = ref(false)
 const dragging = ref(false)
 const zoomed = ref(false)
 
+// 封面是否真的存在。不能只看「有没有传 URL」——URL 是前端按约定拼的，
+// 文件在不在是另一回事；<video> 的 poster 加载失败又不冒任何事件，
+// 于是曾经出现过「传了一个 404 的封面，把兜底逻辑也一并挡掉」的黑屏。
+// 这里先用 Image 探一次，探失败才回到轻推播放头的老路上。
+const posterOK = ref(false)
+
+watch(
+  () => props.poster,
+  (url) => {
+    posterOK.value = false
+    if (!url) {
+      nudge()
+      return
+    }
+    const probe = new Image()
+    probe.onload = () => {
+      posterOK.value = true
+    }
+    probe.onerror = () => {
+      posterOK.value = false
+      nudge()
+    }
+    probe.src = url
+  },
+  { immediate: true },
+)
+
 const pct = computed(() => (dur.value > 0 ? (cur.value / dur.value) * 100 : 0))
 
 function clock(s: number): string {
@@ -106,15 +133,21 @@ function onMeta() {
   const v = el.value
   if (!v) return
   dur.value = v.duration
-  // 没有封面时的兜底：<video> 在播放前是否绘制首帧，WKWebView 与 WebView2
-  // 各行其是，常常只是一块黑。轻推一下播放头可逼它解出一帧。
-  // 早于封面功能合成的成片走的正是这条路。
-  if (!props.poster && v.currentTime === 0) {
-    try {
-      v.currentTime = 0.001
-    } catch {
-      // 某些实现在 metadata 未就绪时会抛，忽略即可——最差不过是保持黑底
-    }
+  nudge()
+}
+
+/**
+ * 没有可用封面时的兜底：<video> 在播放前是否绘制首帧，WKWebView 与 WebView2
+ * 各行其是，常常只是一块黑。轻推一下播放头可逼它解出一帧。
+ */
+function nudge() {
+  const v = el.value
+  if (!v || posterOK.value) return
+  if (v.readyState < 1 || v.currentTime !== 0) return
+  try {
+    v.currentTime = 0.001
+  } catch {
+    // 某些实现在 metadata 未就绪时会抛，忽略即可——最差不过是保持黑底
   }
 }
 
@@ -127,7 +160,7 @@ onUnmounted(() => {
 <template>
   <div class="player" :class="{ zoomed }">
     <video
-      ref="el" :src="src" :poster="poster || undefined" preload="metadata"
+      ref="el" :src="src" :poster="posterOK ? poster : undefined" preload="metadata"
       @click="toggle"
       @play="playing = true" @pause="playing = false"
       @timeupdate="onTime" @loadedmetadata="onMeta"

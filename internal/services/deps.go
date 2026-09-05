@@ -8,6 +8,7 @@ package services
 
 import (
 	"huaben-factory/internal/config"
+	"huaben-factory/internal/ffbin"
 	"huaben-factory/internal/orchestr"
 	"huaben-factory/internal/store"
 )
@@ -18,8 +19,12 @@ type Deps struct {
 	Bus    *orchestr.Bus
 	Runner *orchestr.Runner
 	Cfg    *config.Settings
+	// FF 是 ffmpeg 探测缓存。放在这里而不是 SystemService 里：探测要起两个子进程，
+	// 而 SystemService 有 NewSystemServiceLazy 这种「临时造一个」的用法，
+	// 挂在实例上的缓存对那些实例永远是空的，等于白缓存。
+	FF *ffbin.Cache
 }
 
 func NewDeps(st *store.Store, bus *orchestr.Bus, runner *orchestr.Runner, cfg *config.Settings) *Deps {
-	return &Deps{Store: st, Bus: bus, Runner: runner, Cfg: cfg}
+	return &Deps{Store: st, Bus: bus, Runner: runner, Cfg: cfg, FF: &ffbin.Cache{}}
 }
