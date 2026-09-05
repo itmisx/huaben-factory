@@ -100,3 +100,60 @@ func TestSecrets_测试环境不得触碰系统钥匙串(t *testing.T) {
 		t.Errorf("密钥应落盘到临时目录：%v", err)
 	}
 }
+
+// settings.json 记录的是「用户改过什么」，不是默认值快照。
+// 先前是全量落盘，导致首次保存就把当时的默认值冻结进文件，
+// 之后再调整代码里的默认值，对既有安装完全无效。
+func TestSet_只落盘非默认值(t *testing.T) {
+	paths := store.NewPathsAt(t.TempDir())
+	s := New(paths)
+	if err := s.Load(); err != nil {
+		t.Fatal(err)
+	}
+	def := defaults()
+
+	// 改一项，另一项显式写成与默认相同的值
+	if err := s.Set(map[string]string{
+		KeyPanelWidth: "3200",
+		KeyTTSEngine:  def[KeyTTSEngine],
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var raw map[string]string
+	if err := store.ReadJSON(paths.Settings(), &raw); err != nil {
+		t.Fatal(err)
+	}
+	if raw[KeyPanelWidth] != "3200" {
+		t.Errorf("改动过的项应落盘，实得 %q", raw[KeyPanelWidth])
+	}
+	if _, ok := raw[KeyTTSEngine]; ok {
+		t.Error("与默认相同的项不应落盘，否则日后改默认值对既有安装无效")
+	}
+	if len(raw) != 1 {
+		t.Errorf("只应落盘 1 项，实得 %d 项：%v", len(raw), raw)
+	}
+}
+
+// 调整默认值后，未被用户改过的项必须跟着变。
+func TestLoad_新默认值能到达既有安装(t *testing.T) {
+	paths := store.NewPathsAt(t.TempDir())
+	s := New(paths)
+	if err := s.Load(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Set(map[string]string{KeyPanelWidth: "3200"}); err != nil {
+		t.Fatal(err)
+	}
+	// 模拟一次版本升级：文件不动，重新按当前默认值加载
+	s2 := New(paths)
+	if err := s2.Load(); err != nil {
+		t.Fatal(err)
+	}
+	if s2.Get(KeyPanelWidth) != "3200" {
+		t.Error("用户改过的项应保留")
+	}
+	if s2.Get(KeyTTSEngine) != defaults()[KeyTTSEngine] {
+		t.Errorf("未改过的项应取当前默认值，实得 %q", s2.Get(KeyTTSEngine))
+	}
+}

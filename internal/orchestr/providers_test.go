@@ -106,3 +106,33 @@ func TestBuildProviders_豆包语音凭据独立(t *testing.T) {
 		t.Errorf("默认语音引擎应为 openspeech，实得 %q", got)
 	}
 }
+
+// 说话人标识不是音色标识：角色未绑定音色时必须退回配置的默认音色，
+// 否则会把 "narrator" 当成音色 ID 发给服务端。
+func TestBuildProviders_默认音色按引擎取值(t *testing.T) {
+	os := newCfg(t, map[string]string{
+		config.KeyTTSEngine:       "openspeech",
+		config.SecretOpenSpeech:   "os-key",
+		config.KeyOpenSpeechVoice: "zh_female_vv_uranus_bigtts",
+		config.KeyArkTTSVoice:     "zh_female_kailangjiejie_moon_bigtts",
+		config.KeyTTSSpeed:        "1.25",
+	})
+	p, _ := BuildProviders(context.Background(), os)
+	if p.TTSVoice != "zh_female_vv_uranus_bigtts" {
+		t.Errorf("openspeech 应取自己的音色键，实得 %q", p.TTSVoice)
+	}
+	if p.TTSSpeed != 1.25 {
+		t.Errorf("语速应来自配置，实得 %v", p.TTSSpeed)
+	}
+
+	ark := newCfg(t, map[string]string{
+		config.KeyTTSEngine:       "ark_realtime",
+		config.SecretArkGateway:   "gw-key",
+		config.KeyOpenSpeechVoice: "zh_female_vv_uranus_bigtts",
+		config.KeyArkTTSVoice:     "zh_female_kailangjiejie_moon_bigtts",
+	})
+	p2, _ := BuildProviders(context.Background(), ark)
+	if p2.TTSVoice != "zh_female_kailangjiejie_moon_bigtts" {
+		t.Errorf("ark_realtime 应取自己的音色键，实得 %q", p2.TTSVoice)
+	}
+}

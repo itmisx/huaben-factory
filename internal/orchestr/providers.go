@@ -81,6 +81,7 @@ func BuildProviders(ctx context.Context, cfg *config.Settings) (Providers, Ready
 			p.TTS = ttsprov.NewOpenSpeech(k,
 				cfg.Get(config.KeyOpenSpeechURL),
 				cfg.Get(config.KeyOpenSpeechResource))
+			p.TTSVoice = cfg.Get(config.KeyOpenSpeechVoice)
 			rd.TTS = true
 		} else {
 			warn("未配置豆包语音 API Key，语音合成不可用")
@@ -91,6 +92,7 @@ func BuildProviders(ctx context.Context, cfg *config.Settings) (Providers, Ready
 			p.TTS = ttsprov.NewArkRealtime(k,
 				cfg.Get(config.KeyArkTTSURL),
 				cfg.Get(config.KeyArkTTSModel))
+			p.TTSVoice = cfg.Get(config.KeyArkTTSVoice)
 			rd.TTS = true
 		} else {
 			warn("未配置边缘大模型网关访问密钥，语音合成不可用")
@@ -98,6 +100,8 @@ func BuildProviders(ctx context.Context, cfg *config.Settings) (Providers, Ready
 	default:
 		warn("未知的语音引擎：" + cfg.Get(config.KeyTTSEngine))
 	}
+
+	p.TTSSpeed = cfg.Float(config.KeyTTSSpeed, 1.0)
 
 	// ── 合成 ──
 	ff := ffbin.Detect(ctx, cfg.Get(config.KeyFfmpegPath))

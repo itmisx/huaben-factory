@@ -25,12 +25,16 @@ const (
 	KeyPanelWidth        = "panel_width"
 	KeyPanelHeight       = "panel_height"
 
-	KeyTTSEngine   = "tts_engine"
-	KeyTTSVoice    = "tts_voice"
-	KeyTTSSpeed    = "tts_speed"
-	KeyLocalTTSURL = "local_tts_base_url" // 预留：本地 TTS 后端尚未实现，故不在表单中出现
-	KeyArkTTSURL   = "ark_tts_base_url"
-	KeyArkTTSModel = "ark_tts_model"
+	KeyTTSEngine = "tts_engine"
+	KeyTTSSpeed  = "tts_speed"
+
+	// 音色按引擎分键：两家的音色 ID 空间互不通用（openspeech 是 *_uranus_bigtts，
+	// 方舟网关是 *_moon_bigtts）。共用一个键，切换引擎后会留下一个必然失败的音色 ID。
+	KeyOpenSpeechVoice = "openspeech_voice"
+	KeyArkTTSVoice     = "ark_tts_voice"
+	KeyLocalTTSURL     = "local_tts_base_url" // 预留：本地 TTS 后端尚未实现，故不在表单中出现
+	KeyArkTTSURL       = "ark_tts_base_url"
+	KeyArkTTSModel     = "ark_tts_model"
 
 	KeyOpenSpeechURL      = "openspeech_base_url"
 	KeyOpenSpeechResource = "openspeech_resource_id"
@@ -105,6 +109,7 @@ func Fields() []Field {
 			Options: []string{"openspeech", "ark_realtime", "fake"},
 			Help: "openspeech 走豆包语音的单向流式 HTTP，只需一把 API Key；" +
 				"ark_realtime 走方舟边缘网关的 WebSocket，需另行签发网关密钥"},
+
 		{Key: SecretOpenSpeech, Group: "语音", Label: "豆包语音 API Key", Type: "secret",
 			Help:     "豆包语音控制台「API Key 管理」签发，与方舟 API Key 无关",
 			ShowWhen: map[string][]string{KeyTTSEngine: {"openspeech"}}},
@@ -112,20 +117,27 @@ func Fields() []Field {
 			Options:  []string{"seed-tts-2.0", "seed-icl-2.0"},
 			Help:     "seed-tts-2.0 用预置音色；seed-icl-2.0 用声音复刻得到的音色",
 			ShowWhen: map[string][]string{KeyTTSEngine: {"openspeech"}}},
+		{Key: KeyOpenSpeechVoice, Group: "语音", Label: "默认音色", Type: "str",
+			Help:     "角色未绑定音色时用它。权威列表见语音控制台的「音色库」",
+			ShowWhen: map[string][]string{KeyTTSEngine: {"openspeech"}}},
 		{Key: KeyOpenSpeechURL, Group: "语音", Label: "接入地址", Type: "str",
 			ShowWhen: map[string][]string{KeyTTSEngine: {"openspeech"}}},
+
 		{Key: SecretArkGateway, Group: "语音", Label: "网关访问密钥", Type: "secret",
 			Help: "火山引擎「边缘大模型网关」控制台签发，需在该密钥上绑定 Doubao-语音合成模型。" +
 				"方舟 API Key 在此网关无效（返回 30070102）",
 			ShowWhen: map[string][]string{KeyTTSEngine: {"ark_realtime"}}},
-		{Key: KeyTTSVoice, Group: "语音", Label: "默认音色", Type: "str",
-			Help:     "权威列表见语音控制台的「音色库」；可直接填写音色 ID",
-			ShowWhen: map[string][]string{KeyTTSEngine: {"openspeech", "ark_realtime"}}},
-		{Key: KeyArkTTSURL, Group: "语音", Label: "网关地址", Type: "str",
-			ShowWhen: map[string][]string{KeyTTSEngine: {"ark_realtime"}}},
 		{Key: KeyArkTTSModel, Group: "语音", Label: "语音模型", Type: "str",
 			ShowWhen: map[string][]string{KeyTTSEngine: {"ark_realtime"}}},
-		{Key: KeyTTSSpeed, Group: "语音", Label: "语速", Type: "str"},
+		{Key: KeyArkTTSVoice, Group: "语音", Label: "默认音色", Type: "str",
+			Help:     "角色未绑定音色时用它。方舟网关的音色 ID 与豆包语音不通用",
+			ShowWhen: map[string][]string{KeyTTSEngine: {"ark_realtime"}}},
+		{Key: KeyArkTTSURL, Group: "语音", Label: "网关地址", Type: "str",
+			ShowWhen: map[string][]string{KeyTTSEngine: {"ark_realtime"}}},
+
+		{Key: KeyTTSSpeed, Group: "语音", Label: "语速", Type: "str",
+			Help:     "1.0 为原速，取值 0.5–2.0",
+			ShowWhen: map[string][]string{KeyTTSEngine: {"openspeech", "ark_realtime"}}},
 
 		// ── 合成 ──
 		{Key: KeyFfmpegPath, Group: "合成", Label: "FFmpeg 路径", Type: "str",
@@ -159,11 +171,13 @@ func defaults() map[string]string {
 
 		// 默认走 openspeech：只需一把 API Key，且是普通 HTTP，比边缘网关的
 		// WebSocket 事件协议少一整层故障面
-		KeyTTSEngine: "openspeech", KeyTTSVoice: "zh_female_vv_uranus_bigtts",
+		KeyTTSEngine:          "openspeech",
 		KeyOpenSpeechURL:      "https://openspeech.bytedance.com/api/v3/tts/unidirectional",
 		KeyOpenSpeechResource: "seed-tts-2.0",
+		KeyOpenSpeechVoice:    "zh_female_vv_uranus_bigtts",
 		KeyArkTTSURL:          "wss://ai-gateway.vei.volces.com/v1/realtime",
 		KeyArkTTSModel:        "doubao-tts",
+		KeyArkTTSVoice:        "zh_female_kailangjiejie_moon_bigtts",
 		KeyTTSSpeed:           "1.0",
 
 		KeyBurnSubtitle: "true", KeyRenderFPS: "30",
@@ -241,8 +255,16 @@ func (s *Settings) Set(kv map[string]string) error {
 		}
 		s.values[k] = v
 	}
+	// 只落盘与默认值不同的项。settings.json 记录的是**用户改过什么**，
+	// 而不是某一刻的默认值快照——否则日后调整默认值对既有安装完全无效：
+	// 首次保存就把当时的全部默认值冻结进文件，之后 Load 时文件永远压过新默认。
+	// 代价是：若用户特意把某项设成与当前默认相同的值，日后默认变了，该项也跟着变。
+	def := defaults()
 	snapshot := make(map[string]string, len(s.values))
 	for k, v := range s.values {
+		if dv, ok := def[k]; ok && dv == v {
+			continue
+		}
 		snapshot[k] = v
 	}
 	s.mu.Unlock()

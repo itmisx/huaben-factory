@@ -635,7 +635,10 @@ storyboard ─┬─▶ image ─┐
 2. 长句切分：按 `，。！？；：` 切为 ≤40 字片段；
 3. 空白与特殊符号清洗（emoji、Markdown 残留）。
 
-**音色绑定**：`narrator` 用配置里的默认音色；角色用 `Character.VoiceID`；均可在配音步骤页临时切换并重合成。
+**音色绑定**：角色用 `Character.VoiceID`；未绑定（含 `narrator`）时退回配置的默认音色。
+**说话人标识不是音色标识**——`narrator` 与角色 id 都不是合法音色 ID，绝不可直接下发给
+Provider，否则服务端会因音色不存在而拒绝整句。默认语速同样取自配置，由 `Providers`
+携带进编排层，使编排层不依赖 config，也让设置页保存后的热替换一并生效。
 
 #### 5.6.0 默认后端：豆包语音单向流式 HTTP（`provider/tts/openspeech.go`）
 
@@ -890,6 +893,13 @@ type FfmpegInfo struct {
 - **密钥** → 系统钥匙串：`github.com/zalando/go-keyring`（macOS Keychain / Windows Credential Manager）。不可用时降级为 `~/.huaben-factory/secrets.json`（权限 0600）并在 UI 标注"当前以文件方式存储"。
 - **回显**：只返回掩码（`sk-a****f19a`）；提交空字符串 = 保持原值；单独的"清除"动作才删除。
 - **优先级**：settings.json > 环境变量（便于开发调试）> 代码默认值。
+- **只落盘非默认项**：settings.json 记录的是**用户改过什么**，而非某一刻的默认值快照。
+  全量落盘会让首次保存就把当时的全部默认值冻结进文件，此后再调整代码里的默认值，
+  对既有安装完全无效（Load 时文件永远压过新默认）。代价是：用户特意设成与当前默认
+  相同的值，日后默认变了该项也跟着变——这个取舍与主流编辑器的 settings.json 一致。
+- **音色按引擎分键**：`openspeech_voice` 与 `ark_tts_voice`。两家的音色 ID 空间互不通用，
+  共用一个键会在切换引擎后留下一个必然失败的 ID。UI 上仍只呈现一个「默认音色」字段，
+  由 showWhen 决定显示哪一个。
 - **生效**：保存后由 `ConfigService.Save()` 调 `orchestr.BuildProviders()` 重新装配整组 Provider，再经 `Runner.SetProviders()` 原子替换（`atomic.Pointer[Providers]`），无需重启。
   **例外**：并发闸（`Gates`）的容量由 channel 容量决定，运行中的 goroutine 持有旧 channel，中途替换会让实际并发漂移，故并发相关设置**改动后需重启生效**，设置页对该组字段注明。
 - **测试隔离**：系统钥匙串是**机器全局**命名空间，不随数据目录变化——仅把根目录指向 `t.TempDir()` 并不能隔离密钥，测试跑一次就会把用户真实凭据覆盖成测试值。因此 `store.NewPathsAt()`（仅测试使用）标记 `isolated`，`config.NewSecrets()` 据此强制走临时目录下的文件，绝不触碰钥匙串；`TestSecrets_测试环境不得触碰系统钥匙串` 钉住该行为。

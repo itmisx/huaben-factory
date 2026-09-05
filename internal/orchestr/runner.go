@@ -26,6 +26,11 @@ type Providers struct {
 	Composer composerprov.Provider
 	// FfprobePath 为空时跳过实测，退回 Provider 给的参考时长。
 	FfprobePath string
+
+	// TTSVoice / TTSSpeed 是角色未绑定音色时的兜底。放在这里而非运行时查配置，
+	// 是为了让编排层不依赖 config，也让设置页保存后的热替换一并生效。
+	TTSVoice string
+	TTSSpeed float64
 }
 
 // Gates 是并发闸。生图与语音是网络 I/O，可小并发；
@@ -342,12 +347,19 @@ func (r *Runner) runAudio(ctx context.Context, st *model.Story, dir string, only
 				r.bus.Line(LineEvent{StoryID: st.StoryID, LineKey: key, State: "running"})
 				rel := filepath.Join("audio", fmt.Sprintf("%s_%s_%d.wav", ln.Speaker, pn.PanelID, li))
 				out := filepath.Join(dir, rel)
-				voice := ln.Speaker
+				// 说话人标识（narrator / 角色 id）**不是**音色标识：
+				// 角色未绑定音色时退回配置的默认音色，绝不把 speaker 当音色传下去。
+				prov := r.providers()
+				voice := prov.TTSVoice
 				if c := sb.Character(ln.Speaker); c != nil && c.VoiceID != "" {
 					voice = c.VoiceID
 				}
-				res, err := r.providers().TTS.Synthesize(gctx, ttsprov.Request{
-					Text: ln.Text, VoiceID: voice, Speed: 1.0, OutPath: out,
+				speed := prov.TTSSpeed
+				if speed <= 0 {
+					speed = 1.0
+				}
+				res, err := prov.TTS.Synthesize(gctx, ttsprov.Request{
+					Text: ln.Text, VoiceID: voice, Speed: speed, OutPath: out,
 				})
 				if err != nil {
 					mu.Lock()
