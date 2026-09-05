@@ -1,7 +1,7 @@
 // 应用级状态。刻意不引 vue-router：屏幕数量有限，一个 nav 对象比路由表更直白，
 // 且桌面端没有 URL 可分享，路由带来的收益基本为零。
 import { reactive, ref } from 'vue'
-import { Events, System } from '@wailsio/runtime'
+import { Events } from '@wailsio/runtime'
 import { ProjectService, SystemService } from '../../bindings/huaben-factory/internal/services'
 import type { ProjectView } from '../../bindings/huaben-factory/internal/services/models'
 import type { AppInfo } from '../../bindings/huaben-factory/internal/services/models'
@@ -161,21 +161,21 @@ export async function refreshProject(projectId: string) {
  * 只有 macOS 合并了系统标题栏（见 main.go 的 MacTitleBarHiddenInset），
  * 需要在左上角为红黄绿三个按钮让出一条空带；Windows 仍是原生标题栏，
  * 让出空带反而会多出一条无端的留白。
+ *
+ * 判据取自后端的 AppInfo().os（即 runtime.GOOS），而不是运行时的
+ * System.IsMac()：后者读的是 window._wails.environment，注入时机不保证早于
+ * 这里，拿不到时**不报错、直接返回 false**，于是空带静默地不生效——
+ * 三个窗口按钮就压在品牌标上。这类「失败了却装作正常」最难查。
  */
-function markPlatform() {
-  try {
-    document.documentElement.dataset.os = System.IsMac() ? 'mac' : 'other'
-  } catch {
-    // 浏览器里跑（server 模式调试）拿不到运行时，按无需让位处理
-    document.documentElement.dataset.os = 'other'
-  }
+function markPlatform(os: string) {
+  document.documentElement.dataset.os = os === 'darwin' ? 'mac' : 'other'
 }
 
 export async function bootstrap() {
-  markPlatform()
   await refreshProjects()
   ffmpeg.value = await SystemService.FfmpegStatus()
   appInfo.value = await SystemService.AppInfo()
+  markPlatform(appInfo.value?.os ?? '')
 
   Events.On('app:ffmpeg', (ev: any) => {
     ffmpeg.value = ev.data
