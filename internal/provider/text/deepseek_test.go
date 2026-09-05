@@ -212,3 +212,118 @@ func TestDeepSeek_请求体带上max_tokens(t *testing.T) {
 		t.Errorf("max_tokens = %v，期望 8192", body["max_tokens"])
 	}
 }
+
+// 提示词由代码拼装是本次改动的核心：它取代了两条极脆的校验
+// （否定串必须命中、appearance_en 必须逐字复用）。那两条一旦误判就整份重来，
+// 是「编剧特别慢」的主因。现在由代码保证，这条测试就是新的契约。
+func TestDeepSeek_提示词由代码拼装(t *testing.T) {
+	fastBackoff(t)
+	in := testInput()
+	app := "圆滚滚的白色熊猫身体"
+
+	// 模型只给「本格独有的画面」和 cast，一个字的样板都不抄
+	d, _ := srv(t, func(w http.ResponseWriter, r *http.Request, n int) {
+		sb, _ := json.Marshal(map[string]any{
+			"title": "熊猫",
+			"characters": []any{map[string]any{
+				"id": "xiaomo", "name": "小墨", "appearance_cn": app, "appearance_en": app}},
+			"panels": []any{map[string]any{
+				"panel_id": "p01", "scene": "竹林",
+				"visual_prompt_en": "小墨蹲在水洼边低头看倒影",
+				"cast":             []any{"xiaomo"},
+				"lines":            []any{map[string]any{"speaker": "narrator", "text": "竹林的清早。"}},
+			}},
+		})
+		out, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{
+			"message": map[string]any{"content": string(sb)}, "finish_reason": "stop"}}})
+		w.Write(out)
+	})
+
+	got, err := d.GenerateStoryboard(context.Background(), in)
+	if err != nil {
+		t.Fatalf("不该失败：%v", err)
+	}
+	vp := got.Panels[0].VisualPromptEN
+	if !strings.HasPrefix(vp, StyleAnchor(in.Style, in.Lang)) {
+		t.Errorf("提示词未以风格锚点开头：%s", vp)
+	}
+	if !strings.Contains(vp, app) {
+		t.Errorf("提示词未逐字含角色形象：%s", vp)
+	}
+	if !strings.HasSuffix(vp, Negative(in.Lang)) {
+		t.Errorf("提示词未以否定串结尾：%s", vp)
+	}
+	if !strings.Contains(vp, "小墨蹲在水洼边低头看倒影") {
+		t.Errorf("模型给的画面描述丢了：%s", vp)
+	}
+}
+
+// 有台词就必须入画：cast 与 speaker 取并集，把这件事从模型自觉变成代码保证。
+func TestDeepSeek_有台词的角色即使不在cast里也算出场(t *testing.T) {
+	fastBackoff(t)
+	in := testInput()
+	app := "圆滚滚的白色熊猫身体"
+	d, _ := srv(t, func(w http.ResponseWriter, r *http.Request, n int) {
+		sb, _ := json.Marshal(map[string]any{
+			"title": "熊猫",
+			"characters": []any{map[string]any{
+				"id": "xiaomo", "name": "小墨", "appearance_cn": app, "appearance_en": app}},
+			"panels": []any{map[string]any{
+				"panel_id": "p01", "scene": "竹林", "visual_prompt_en": "水洼边",
+				"cast":  []any{}, // 模型漏了
+				"lines": []any{map[string]any{"speaker": "xiaomo", "text": "我为什么只有黑白两色呀？"}},
+			}},
+		})
+		out, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{
+			"message": map[string]any{"content": string(sb)}, "finish_reason": "stop"}}})
+		w.Write(out)
+	})
+	got, err := d.GenerateStoryboard(context.Background(), in)
+	if err != nil {
+		t.Fatalf("不该失败：%v", err)
+	}
+	if !strings.Contains(got.Panels[0].VisualPromptEN, app) {
+		t.Errorf("有台词的角色未被补进提示词：%s", got.Panels[0].VisualPromptEN)
+	}
+}
+
+// 能本地修的问题不该烧一轮 API：此前一句超字数就让整份分镜重新生成。
+func TestDeepSeek_可本地修复的问题不触发重试(t *testing.T) {
+	fastBackoff(t)
+	in := testInput()
+	d, calls := srv(t, func(w http.ResponseWriter, r *http.Request, n int) {
+		sb, _ := json.Marshal(map[string]any{
+			"title":      "熊猫",
+			"characters": []any{map[string]any{"id": "xiaomo", "name": "小墨", "appearance_en": "白熊猫"}},
+			"panels": []any{map[string]any{
+				"panel_id": "", // 缺 id → 按序号重编
+				"scene":    "竹林", "visual_prompt_en": "水洼边",
+				"lines": []any{
+					// 超字数 → 保留，不阻断
+					map[string]any{"speaker": "narrator", "text": strings.Repeat("很长的一句", 20)},
+					// speaker 不存在 → 降级为旁白，而不是被静默吞掉
+					map[string]any{"speaker": "nobody", "text": "这句以前会被丢掉"},
+				},
+			}},
+		})
+		out, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{
+			"message": map[string]any{"content": string(sb)}, "finish_reason": "stop"}}})
+		w.Write(out)
+	})
+	got, err := d.GenerateStoryboard(context.Background(), in)
+	if err != nil {
+		t.Fatalf("这些问题都能本地修，不该失败：%v", err)
+	}
+	if *calls != 1 {
+		t.Errorf("请求 %d 次，可本地修复的问题不该重试", *calls)
+	}
+	if got.Panels[0].PanelID != "p01" {
+		t.Errorf("panel_id 未重编：%s", got.Panels[0].PanelID)
+	}
+	if len(got.Panels[0].Lines) != 2 {
+		t.Errorf("台词数 = %d，期望 2（speaker 非法的那句应降级为旁白而非丢弃）", len(got.Panels[0].Lines))
+	}
+	if got.Panels[0].Lines[1].Speaker != model.SpeakerNarrator {
+		t.Errorf("非法 speaker 未降级：%s", got.Panels[0].Lines[1].Speaker)
+	}
+}

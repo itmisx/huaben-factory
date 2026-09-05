@@ -3,6 +3,7 @@ package text
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"huaben-factory/internal/model"
 )
@@ -66,6 +67,45 @@ func Negative(lang string) string {
 	return negativeEN
 }
 
+// ComposePrompt 把「这一格独有的画面描述」拼成完整的绘图提示词。
+//
+// 风格锚点、角色形象、否定串以前是要求模型逐格一字不改地抄写的，并靠两条
+// strings.Contains 校验兜底。那两条校验极脆——模型改一个标点或词序就判违规，
+// 而校验是全或无：一格不合规，整份（含已正确的其余各格）全部丢弃重新生成。
+// 「编剧特别慢」的主因正是这种整份重来，一次误判就是三倍时长。
+//
+// 改由代码拼装后，两条校验可以整条删除：它们由代码保证，不再是模型的责任。
+// 实测模型本来也常漏抄（某故事的角色形象只出现在 5 格里的 2 格），
+// 代码注入反而让跨格形象一致性从「看模型自觉」变成字节级保证。
+//
+// 落盘的仍是完整提示词，因此出图阶段、单格重绘的提示词预填、
+// 以及前端靠 appearance 子串判定角色出场的逻辑全都不用改。
+func ComposePrompt(style, lang string, cast []model.Character, core string) string {
+	var b strings.Builder
+	b.WriteString(StyleAnchor(style, lang))
+	for _, c := range cast {
+		if c.AppearanceEN == "" {
+			continue
+		}
+		// 模型偶尔会自己在 core 里描述外观，重复注入没有意义
+		if strings.Contains(core, c.AppearanceEN) {
+			continue
+		}
+		b.WriteString(" ")
+		b.WriteString(c.Name)
+		b.WriteString("的形象：")
+		b.WriteString(c.AppearanceEN)
+		b.WriteString("。")
+	}
+	if core != "" {
+		b.WriteString(" ")
+		b.WriteString(core)
+	}
+	b.WriteString(" ")
+	b.WriteString(Negative(lang))
+	return b.String()
+}
+
 func (f *Fake) GenerateStoryboard(ctx context.Context, in Input) (*model.Storyboard, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -102,8 +142,9 @@ func (f *Fake) GenerateStoryboard(ctx context.Context, in Input) (*model.Storybo
 		sb.Panels = append(sb.Panels, model.Panel{
 			PanelID: id, Scene: fmt.Sprintf("场景 %d", i+1),
 			SceneDescCN: fmt.Sprintf("第 %d 格的中文画面描述，供人审阅。", i+1),
-			// 风格锚点在前、角色形象逐字复用、否定串在后——与真实编剧的约束一致
-			VisualPromptEN: StyleAnchor(in.Style, in.Lang) + "，" + sun.AppearanceEN + "，" + Negative(in.Lang),
+			// 与真实编剧走同一条拼装逻辑，冒烟链路才有意义
+			VisualPromptEN: ComposePrompt(in.Style, in.Lang, []model.Character{sun},
+				fmt.Sprintf("第 %d 格的画面。", i+1)),
 			NegativePrompt: Negative(in.Lang),
 			Lines:          lines,
 		})

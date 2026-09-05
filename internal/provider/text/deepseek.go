@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"huaben-factory/internal/model"
 )
@@ -83,16 +82,13 @@ func buildSystemPrompt(style, lang string) string {
 规则：
 1. 中文叙事，总字数按目标时长：约 4–5 字/秒（含句间停顿）。
 2. ` + langRule + `
-3. 每格 visual_prompt_en 必须以下面的风格锚点开头，一字不改：
-   ` + StyleAnchor(style, lang) + `
-4. 画面内禁止出现文字：每格 visual_prompt_en 末尾必须附加 "` + Negative(lang) + `"。
-   白板漫画的文字全部由字幕层呈现。
+3. visual_prompt_en 只写**这一格独有的画面内容**：谁在做什么、什么场景、什么构图。
+   不要写画风、不要复述角色外观、不要写"不要出现文字"——这些由系统自动补齐。
+4. 每格给出 cast：本格**真正入画**的角色 id 列表（含只入画不说话的）。只列真正入画的。
 5. 角色由你根据命题自行设定并写入 characters[]，每个角色给出 appearance_cn 与 appearance_en，
    并给出择音线索：gender（男/女）、age（儿童/少年/青年/中年/老年）、
    persona（气质关键词，2–4 个词，如"活泼 好奇 稚嫩"）。拟人化的物件也要给，
    按它在片中的性格定，不要留空——留空则只能退回默认音色，一片里的角色会同声。
-   凡出场角色，其 appearance_en 必须在该格 visual_prompt_en 中逐字复用，不得改写——
-   这是保证跨格形象一致的唯一手段。
 6. 每格 lines ≤ 3 句，单句 ≤ 40 字；数字用中文读法（"2025年"→"二零二五年"）。
 7. 总格数 = ceil(目标时长 / 6)，每格 5–7 秒。
 8. 最后一句落在总结或金句上。
@@ -106,7 +102,8 @@ func buildSystemPrompt(style, lang string) string {
     "panel_id": "p01",
     "scene": "场景名",
     "scene_desc_cn": "中文画面描述",
-    "visual_prompt_en": "英文绘图提示词",
+    "visual_prompt_en": "仅本格独有的画面描述",
+    "cast": ["出场角色id"],
     "lines": [{"speaker":"narrator 或角色id","text":"台词"}]
   }]
 }`
@@ -311,10 +308,11 @@ type rawStoryboard struct {
 		Persona      string `json:"persona"`
 	} `json:"characters"`
 	Panels []struct {
-		PanelID        string `json:"panel_id"`
-		Scene          string `json:"scene"`
-		SceneDescCN    string `json:"scene_desc_cn"`
-		VisualPromptEN string `json:"visual_prompt_en"`
+		PanelID        string   `json:"panel_id"`
+		Scene          string   `json:"scene"`
+		SceneDescCN    string   `json:"scene_desc_cn"`
+		VisualPromptEN string   `json:"visual_prompt_en"`
+		Cast           []string `json:"cast"`
 		Lines          []struct {
 			Speaker string `json:"speaker"`
 			Text    string `json:"text"`
@@ -348,44 +346,42 @@ func parseAndValidate(raw string, in Input) (*model.Storyboard, error) {
 		AspectRatio:     orDefault(in.AspectRatio, model.AspectLandscape),
 		Style:           orDefault(in.Style, model.DefaultStyle),
 	}
-	charIDs := map[string]string{} // id → appearance_en
 	for _, c := range r.Characters {
 		if c.ID == "" || c.Name == "" {
 			return nil, fmt.Errorf("角色缺少 id 或 name")
 		}
-		charIDs[c.ID] = c.AppearanceEN
 		sb.Characters = append(sb.Characters, model.Character{
 			ID: c.ID, Name: c.Name, AppearanceCN: c.AppearanceCN, AppearanceEN: c.AppearanceEN,
 			Gender: c.Gender, Age: c.Age, Persona: c.Persona,
 		})
 	}
 
-	seen := map[string]bool{}
+	byID := map[string]model.Character{}
+	for _, c := range sb.Characters {
+		byID[c.ID] = c
+	}
+
+	// problems 只收「本地修不了」的硬失败。能就地修的一律修掉不上报——
+	// 为一句超字数就让模型重新生成整份分镜（30 秒起步）是不划算的买卖。
 	var problems []string
 	for i, p := range r.Panels {
-		id := p.PanelID
-		if id == "" {
-			id = fmt.Sprintf("p%02d", i+1)
-		}
-		if seen[id] {
-			problems = append(problems, fmt.Sprintf("panel_id 重复：%s", id))
-		}
-		seen[id] = true
+		// panel_id 缺失或重复直接按序号重编，没必要为此烧一轮 API
+		id := fmt.Sprintf("p%02d", i+1)
 
-		// 否定串按语言校验：中文档检「文字」，英文档检 "no text"。
-		// 用统一的英文串去检中文提示词，会把每一格都误判成缺失。
-		marker, hay := "no text", strings.ToLower(p.VisualPromptEN)
-		if in.Lang == model.PromptLangZH {
-			marker, hay = "文字", p.VisualPromptEN
-		}
-		if !strings.Contains(hay, marker) {
-			problems = append(problems,
-				fmt.Sprintf("%s 的 visual_prompt_en 缺少禁止文字的否定串（应含 %q）", id, marker))
-		}
 		panel := model.Panel{
 			PanelID: id, Scene: p.Scene, SceneDescCN: p.SceneDescCN,
-			VisualPromptEN: p.VisualPromptEN, NegativePrompt: Negative(in.Lang),
+			NegativePrompt: Negative(in.Lang),
 		}
+
+		// 出场角色 = 模型给的 cast ∪ 本格有台词的非旁白角色。
+		// 取并集是关键：它把「有台词就必须入画」从模型的自觉变成代码的保证。
+		castIDs := map[string]bool{}
+		for _, cid := range p.Cast {
+			if _, ok := byID[cid]; ok {
+				castIDs[cid] = true
+			}
+		}
+
 		for j, l := range p.Lines {
 			if l.Text == "" {
 				continue
@@ -395,25 +391,33 @@ func parseAndValidate(raw string, in Input) (*model.Storyboard, error) {
 				sp = model.SpeakerNarrator
 			}
 			if sp != model.SpeakerNarrator {
-				if _, ok := charIDs[sp]; !ok {
-					problems = append(problems,
-						fmt.Sprintf("%s 第 %d 句的 speaker %q 不在 characters 中", id, j+1, sp))
-					continue
-				}
-				// 出场角色的形象必须在该格提示词中逐字复用，否则跨格形象会漂移
-				if app := charIDs[sp]; app != "" && !strings.Contains(p.VisualPromptEN, app) {
-					problems = append(problems,
-						fmt.Sprintf("%s 出场了角色 %s，但 visual_prompt_en 未逐字复用其 appearance_en", id, sp))
+				if _, ok := byID[sp]; !ok {
+					// 降级为旁白而不是丢弃。此前这里是 continue，
+					// 整句台词被静默吞掉——比降级更糟，用户根本不知道少了一句。
+					sp = model.SpeakerNarrator
+				} else {
+					castIDs[sp] = true
 				}
 			}
-			if utf8.RuneCountInString(l.Text) > 60 {
-				problems = append(problems, fmt.Sprintf("%s 第 %d 句超过 60 字", id, j+1))
-			}
+			// 超字数保留原句，只是软性问题：配音照样能合成，
+			// 为它整份重来得不偿失。真正读起来别扭时用户可以在界面上改。
+			_ = j
 			panel.Lines = append(panel.Lines, model.Line{Speaker: sp, Text: l.Text})
 		}
 		if len(panel.Lines) == 0 {
+			// 没台词的格无法配音，也就排不进时间轴，这是硬失败
 			problems = append(problems, fmt.Sprintf("%s 没有任何台词", id))
 		}
+
+		// 提示词由代码拼装：锚点、角色形象、否定串都不再依赖模型抄写
+		var cast []model.Character
+		for _, c := range sb.Characters {
+			if castIDs[c.ID] {
+				cast = append(cast, c)
+			}
+		}
+		panel.VisualPromptEN = ComposePrompt(in.Style, in.Lang, cast, strings.TrimSpace(p.VisualPromptEN))
+
 		sb.Panels = append(sb.Panels, panel)
 	}
 	if len(problems) > 0 {
