@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"testing"
 
 	"huaben-factory/internal/ffbin"
+	"huaben-factory/internal/store"
 )
 
 func TestParseArtifactPath(t *testing.T) {
@@ -126,5 +128,47 @@ func TestEnsurePoster_从既有成片补出封面(t *testing.T) {
 	}
 	if fi.Size() == 0 {
 		t.Error("封面为空文件")
+	}
+}
+
+// 重新合成是原地覆盖，前端只能靠给 URL 加 ?v=N 来换 src。
+// 这条测试保证加了查询串之后素材仍然取得到——路由若把 ?v=1 当成路径的一部分，
+// 结果不是「封面不刷新」而是整个播放器 404，比原来的问题更糟。
+func TestServeHTTP_查询串不影响取素材(t *testing.T) {
+	deps := newTestDeps(t)
+	p, err := deps.Store.CreateProject("p1", "科普", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := deps.Store.CreateStory("p1", "s1", "标题", "命题", ""); err != nil {
+		t.Fatal(err)
+	}
+
+	dir := store.StoryDir(p.WorkDir, "s1")
+	rel := "panels/p01.png"
+	full := filepath.Join(dir, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	want := []byte("not really a png")
+	if err := os.WriteFile(full, want, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	a := NewArtifactService(deps)
+	for _, url := range []string{
+		"/artifacts/p1/s1/" + rel,
+		"/artifacts/p1/s1/" + rel + "?v=0",
+		"/artifacts/p1/s1/" + rel + "?v=7",
+	} {
+		rec := httptest.NewRecorder()
+		a.ServeHTTP(rec, httptest.NewRequest("GET", url, nil))
+		if rec.Code != 200 {
+			t.Errorf("%s：状态码 = %d，期望 200", url, rec.Code)
+			continue
+		}
+		if got := rec.Body.String(); got != string(want) {
+			t.Errorf("%s：内容 = %q，期望 %q", url, got, want)
+		}
 	}
 }

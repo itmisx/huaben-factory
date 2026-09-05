@@ -26,6 +26,20 @@ export const panelImage = reactive<Record<string, string>>({})
  * 那一刻新图还没生成，等于把旧图重新缓存了一遍。
  */
 export const panelRev = reactive<Record<string, number>>({})
+
+/**
+ * 成片与封面的版本号，同样只为打破缓存。
+ *
+ * 重新合成后 output/project.mp4 与 output/poster.jpg 都是原地覆盖，文件名不变。
+ * 而 <video> 的 src / poster 是按约定拼出来的常量串——URL 一字未变，Vue 认为
+ * 属性没有变化、根本不去碰 DOM，于是重跑成片这一步之后画面纹丝不动，
+ * 看上去像「没重新生成」。实际上磁盘上早就是新的了。
+ *
+ * 与 panelRev 同一条规则：在**收到完成事件时**才递增。合成器返回时封面已经
+ * 抽好，事件在那之后才发，所以这一刻加号是安全的；提交时就加则会把旧文件
+ * 按新 URL 重新缓存一遍。
+ */
+export const composeRev = ref(0)
 export const lineState = reactive<Record<string, string>>({})
 
 /** 与出图同理：合成完的句子靠事件带回的路径先能试听，不必等整步跑完。 */
@@ -42,6 +56,7 @@ export async function openStory(projectId: string, storyId: string) {
   detach()
   story.value = null
   composeProgress.value = 0
+  composeRev.value = 0
   lastError.value = ''
   for (const k of Object.keys(panelState)) delete panelState[k]
   for (const k of Object.keys(panelImage)) delete panelImage[k]
@@ -91,7 +106,10 @@ function attach(storyId: string) {
         break
       case 'compose':
         composeProgress.value = d.progress ?? 0
-        if (d.state === 'done') void reload()
+        if (d.state === 'done') {
+          composeRev.value++
+          void reload()
+        }
         break
       case 'story':
         if (story.value) story.value.status = d.state

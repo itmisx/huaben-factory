@@ -44,6 +44,22 @@ watch(
   { immediate: true },
 )
 
+// 换片源要显式重来一遍。
+//
+// 重新合成后成片是原地覆盖，调用方靠给 URL 加版本号来换 src。但只换 src 属性
+// 并不能让这一层跟着走：进度条、时长、播放态都还是上一条片子的读数，看上去
+// 像新片子继承了旧进度。load() 让 <video> 重新走一遍资源加载，
+// 三个读数则由随后的 loadedmetadata / timeupdate 事件填回来。
+watch(
+  () => props.src,
+  () => {
+    playing.value = false
+    cur.value = 0
+    dur.value = 0
+    el.value?.load()
+  },
+)
+
 const pct = computed(() => (dur.value > 0 ? (cur.value / dur.value) * 100 : 0))
 
 function clock(s: number): string {

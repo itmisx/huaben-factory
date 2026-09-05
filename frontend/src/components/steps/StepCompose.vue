@@ -5,7 +5,7 @@ import { StoryService } from '../../../bindings/huaben-factory/internal/services
 import { StageState } from '../../../bindings/huaben-factory/internal/model/models'
 import { seconds } from '../../lib/format'
 import { attempt, ffmpeg } from '../../lib/store'
-import { story, composeProgress, artifactURL } from '../../lib/workbench'
+import { story, composeProgress, composeRev, artifactURL } from '../../lib/workbench'
 
 const composed = computed(() => story.value?.stages?.compose === StageState.StageDone)
 const running = computed(() => story.value?.running ?? false)
@@ -55,10 +55,11 @@ async function recompose() {
     </section>
 
     <section class="card player">
+      <!-- 带上版本号：重新合成是原地覆盖，URL 不换的话看到的仍是上一次的成片与封面 -->
       <VideoPlayer
         v-if="composed"
-        :src="artifactURL('output/project.mp4')"
-        :poster="artifactURL('output/poster.jpg')"
+        :src="`${artifactURL('output/project.mp4')}?v=${composeRev}`"
+        :poster="`${artifactURL('output/poster.jpg')}?v=${composeRev}`"
       />
       <div v-else class="pending">
         <template v-if="running">
