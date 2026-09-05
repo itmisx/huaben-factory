@@ -55,6 +55,16 @@ const (
 	// 四处各写一份必然漂移——集中在这里，改一处即全链路生效。
 	DefaultStyle = StyleColor
 
+	// 提示词语言。字段名保留 _en 后缀是历史包袱（持久化格式沿用旧项目，
+	// 见决策 D5），其内容按此项决定语言，不再必然是英文。
+	PromptLangZH = "zh"
+	PromptLangEN = "en"
+
+	// 默认中文：Seedream 是国产模型，官方文档明确「所有模型均支持中英文提示词」，
+	// 且中文提示词让「形象锚点」「绘图提示词」这两块审阅界面真正可读——
+	// 形象锚点是跨格一致性的唯一依据，最该被看懂的恰恰是它。
+	DefaultPromptLang = PromptLangZH
+
 	SpeakerNarrator = "narrator"
 )
 

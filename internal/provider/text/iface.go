@@ -14,6 +14,11 @@ type Input struct {
 	DurationTargetS int
 	AspectRatio     string
 	Style           string
+
+	// Lang 决定绘图提示词与形象锚点用哪种语言（model.PromptLangZH / PromptLangEN）。
+	// 英文原是本地 SDXL 的硬约束——其文本编码器 CLIP 只认英文且只吃 77 个 token。
+	// 本项目不用本地模型，Seedream 官方明确支持中英文提示词，英文因此不再是必需。
+	Lang string
 }
 
 type Provider interface {

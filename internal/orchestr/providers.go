@@ -34,6 +34,7 @@ func BuildProviders(ctx context.Context, cfg *config.Settings) (Providers, Ready
 	switch cfg.Get(config.KeyTextBackend) {
 	case "fake":
 		p.Text = textprov.NewFake()
+		p.PromptLang = cfg.Get(config.KeyPromptLang)
 		rd.Text = true
 		warn("文本通道处于演示模式，产出为占位内容")
 	case "deepseek":
@@ -42,6 +43,7 @@ func BuildProviders(ctx context.Context, cfg *config.Settings) (Providers, Ready
 				cfg.Get(config.KeyDeepSeekBaseURL),
 				cfg.Get(config.KeyDeepSeekModel),
 				cfg.Int(config.KeyDeepSeekTimeoutS, 180))
+			p.PromptLang = cfg.Get(config.KeyPromptLang)
 			rd.Text = true
 		} else {
 			warn("未配置 DeepSeek API Key，剧本分镜不可用")

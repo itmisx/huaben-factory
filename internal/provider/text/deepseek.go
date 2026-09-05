@@ -42,21 +42,29 @@ func (d *DeepSeek) ID() string { return "deepseek" }
 // 锚点必须随风格变化：先前只有一份写死 "no color" 的锚点，而它被要求逐格
 // 一字不改地复用——于是选了淡彩档也照样出黑白，用户提示词里那句「可加少量
 // 淡彩点缀」被锚点直接压过去了。
-func buildSystemPrompt(style string) string {
+func buildSystemPrompt(style, lang string) string {
+	// 字段名里的 _en 是历史包袱：持久化格式沿用旧项目（决策 D5），
+	// 内容语言由 lang 决定，已不必然是英文。提示词里必须把这件事讲清楚，
+	// 否则模型会被字段名带着走，仍旧输出英文。
+	langRule := "visual_prompt_en 与 appearance_en 一律用**中文**书写（字段名带 _en 是历史遗留，不代表语言）"
+	if lang == model.PromptLangEN {
+		langRule = "visual_prompt_en 与 appearance_en 一律用**英文**书写"
+	}
 	return `你是白板手绘漫画的分镜编剧。输出严格符合给定 JSON schema 的 storyboard。
 
 规则：
 1. 中文叙事，总字数按目标时长：约 4–5 字/秒（含句间停顿）。
-2. 每格 visual_prompt_en 必须以下面的风格锚点开头，一字不改：
-   ` + StyleAnchor(style) + `
-3. 画面内禁止出现文字：每格 visual_prompt_en 末尾必须附加 "` + negative + `"。
+2. ` + langRule + `
+3. 每格 visual_prompt_en 必须以下面的风格锚点开头，一字不改：
+   ` + StyleAnchor(style, lang) + `
+4. 画面内禁止出现文字：每格 visual_prompt_en 末尾必须附加 "` + Negative(lang) + `"。
    白板漫画的文字全部由字幕层呈现。
-4. 角色由你根据命题自行设定并写入 characters[]，每个角色给出 appearance_cn 与 appearance_en。
+5. 角色由你根据命题自行设定并写入 characters[]，每个角色给出 appearance_cn 与 appearance_en。
    凡出场角色，其 appearance_en 必须在该格 visual_prompt_en 中逐字复用，不得改写——
    这是保证跨格形象一致的唯一手段。
-5. 每格 lines ≤ 3 句，单句 ≤ 40 字；数字用中文读法（"2025年"→"二零二五年"）。
-6. 总格数 = ceil(目标时长 / 6)，每格 5–7 秒。
-7. 最后一句落在总结或金句上。
+6. 每格 lines ≤ 3 句，单句 ≤ 40 字；数字用中文读法（"2025年"→"二零二五年"）。
+7. 总格数 = ceil(目标时长 / 6)，每格 5–7 秒。
+8. 最后一句落在总结或金句上。
 
 只输出 JSON，不要任何解释文字。JSON 结构：
 {
@@ -102,7 +110,10 @@ func (d *DeepSeek) GenerateStoryboard(ctx context.Context, in Input) (*model.Sto
 
 	// 校验失败时把错误清单拼回对话重试，最多 2 次（PRD FR-2.7）
 	var lastErr error
-	msgs := []chatMsg{{Role: "system", Content: buildSystemPrompt(in.Style)}, {Role: "user", Content: user}}
+	msgs := []chatMsg{
+		{Role: "system", Content: buildSystemPrompt(in.Style, in.Lang)},
+		{Role: "user", Content: user},
+	}
 	for attempt := 0; attempt < 3; attempt++ {
 		raw, err := d.chat(ctx, msgs)
 		if err != nil {
@@ -263,12 +274,19 @@ func parseAndValidate(raw string, in Input) (*model.Storyboard, error) {
 		}
 		seen[id] = true
 
-		if !strings.Contains(strings.ToLower(p.VisualPromptEN), "no text") {
-			problems = append(problems, fmt.Sprintf("%s 的 visual_prompt_en 缺少 \"no text\" 否定串", id))
+		// 否定串按语言校验：中文档检「文字」，英文档检 "no text"。
+		// 用统一的英文串去检中文提示词，会把每一格都误判成缺失。
+		marker, hay := "no text", strings.ToLower(p.VisualPromptEN)
+		if in.Lang == model.PromptLangZH {
+			marker, hay = "文字", p.VisualPromptEN
+		}
+		if !strings.Contains(hay, marker) {
+			problems = append(problems,
+				fmt.Sprintf("%s 的 visual_prompt_en 缺少禁止文字的否定串（应含 %q）", id, marker))
 		}
 		panel := model.Panel{
 			PanelID: id, Scene: p.Scene, SceneDescCN: p.SceneDescCN,
-			VisualPromptEN: p.VisualPromptEN, NegativePrompt: negative,
+			VisualPromptEN: p.VisualPromptEN, NegativePrompt: Negative(in.Lang),
 		}
 		for j, l := range p.Lines {
 			if l.Text == "" {

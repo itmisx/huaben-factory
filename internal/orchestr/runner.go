@@ -32,6 +32,9 @@ type Providers struct {
 	TTSVoice string
 	TTSSpeed float64
 
+	// PromptLang 决定绘图提示词与形象锚点的语言。
+	PromptLang string
+
 	// Render 同理：出图与成片的尺寸参数一律由配置决定，编排层不得写死。
 	Render Render
 }
@@ -270,7 +273,10 @@ func statusOf(st *model.Story) model.StoryStatus {
 // ── 各阶段 ──
 
 func (r *Runner) runStoryboard(ctx context.Context, st *model.Story) error {
-	in := textprov.Input{Topic: st.Topic, Script: st.Script, DurationTargetS: 60}
+	in := textprov.Input{
+		Topic: st.Topic, Script: st.Script, DurationTargetS: 60,
+		Lang: r.providers().PromptLang,
+	}
 	if st.Storyboard != nil {
 		in.DurationTargetS = st.Storyboard.DurationTargetS
 		in.AspectRatio, in.Style = st.Storyboard.AspectRatio, st.Storyboard.Style

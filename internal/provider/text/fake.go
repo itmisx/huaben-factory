@@ -23,24 +23,48 @@ func (f *Fake) ID() string { return "fake" }
 // 两档共享「白板 + 黑色墨线 + 纯白底 + 细线 + 简形」的骨架，差别只在上色：
 // 黑白档显式写 no color，淡彩档改为少量平涂色块并禁止渐变——若不显式禁止，
 // 模型容易滑向写实插画，与白板手绘的观感冲突。
-const styleAnchorBase = "whiteboard doodle comic strip, black ink hand-drawn sketch on plain white background, " +
+const anchorBaseEN = "whiteboard doodle comic strip, black ink hand-drawn sketch on plain white background, " +
 	"thin outline, simple cartoon shapes, "
 
+const anchorBaseZH = "白板手绘漫画分镜，纯白背景上的黑色墨线手绘草图，细线条，简单卡通造型，"
+
 const (
-	styleAnchorMono  = styleAnchorBase + "no shading, no color, clean minimal board illustration"
-	styleAnchorColor = styleAnchorBase + "soft flat pastel color fills on key objects only, " +
+	anchorMonoEN  = anchorBaseEN + "no shading, no color, clean minimal board illustration"
+	anchorColorEN = anchorBaseEN + "soft flat pastel color fills on key objects only, " +
 		"limited palette, no gradients, no shading, clean minimal board illustration"
+
+	anchorMonoZH  = anchorBaseZH + "不上色，无阴影，干净简洁的白板插画"
+	anchorColorZH = anchorBaseZH + "仅给关键物体平涂少量淡彩，配色克制，无渐变，无阴影，干净简洁的白板插画"
 )
 
-// StyleAnchor 返回该风格档的锚点。未知取值退回黑白，宁可保守也不要跑偏。
-func StyleAnchor(style string) string {
-	if style == model.StyleColor {
-		return styleAnchorColor
+// 画面内禁止出现文字：白板漫画的文字全部由字幕层呈现。
+const (
+	negativeEN = "no text, no words, no letters, no watermark"
+	negativeZH = "画面内不要出现任何文字、字母或水印"
+)
+
+// StyleAnchor 返回该风格档、该语言的锚点。
+// 未知取值一律退回「英文 + 黑白」——那是唯一被实跑验证过的组合，宁可保守。
+func StyleAnchor(style, lang string) string {
+	if lang == model.PromptLangZH {
+		if style == model.StyleColor {
+			return anchorColorZH
+		}
+		return anchorMonoZH
 	}
-	return styleAnchorMono
+	if style == model.StyleColor {
+		return anchorColorEN
+	}
+	return anchorMonoEN
 }
 
-const negative = "no text, no words, no letters, no watermark"
+// Negative 返回该语言的否定串。
+func Negative(lang string) string {
+	if lang == model.PromptLangZH {
+		return negativeZH
+	}
+	return negativeEN
+}
 
 func (f *Fake) GenerateStoryboard(ctx context.Context, in Input) (*model.Storyboard, error) {
 	if err := ctx.Err(); err != nil {
@@ -79,8 +103,8 @@ func (f *Fake) GenerateStoryboard(ctx context.Context, in Input) (*model.Storybo
 			PanelID: id, Scene: fmt.Sprintf("场景 %d", i+1),
 			SceneDescCN: fmt.Sprintf("第 %d 格的中文画面描述，供人审阅。", i+1),
 			// 风格锚点在前、角色形象逐字复用、否定串在后——与真实编剧的约束一致
-			VisualPromptEN: StyleAnchor(in.Style) + ", " + sun.AppearanceEN + ", " + negative,
-			NegativePrompt: negative,
+			VisualPromptEN: StyleAnchor(in.Style, in.Lang) + "，" + sun.AppearanceEN + "，" + Negative(in.Lang),
+			NegativePrompt: Negative(in.Lang),
 			Lines:          lines,
 		})
 	}

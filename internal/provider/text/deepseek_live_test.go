@@ -81,3 +81,53 @@ func TestDeepSeek_探针(t *testing.T) {
 		t.Error("无效凭据应探测失败")
 	}
 }
+
+// 语言开关必须真的作用到产出上：字段名带 _en 是历史遗留，模型很容易被它带着
+// 仍旧输出英文。这条实测就是为了确认提示词里那句「字段名不代表语言」有效。
+func TestDeepSeek_中文提示词(t *testing.T) {
+	key := os.Getenv("HBF_TEST_DEEPSEEK_KEY")
+	if key == "" {
+		t.Skip("未设置 HBF_TEST_DEEPSEEK_KEY")
+	}
+	base := os.Getenv("HBF_TEST_DEEPSEEK_BASE")
+	if base == "" {
+		base = "https://api.deepseek.com"
+	}
+	mdl := os.Getenv("HBF_TEST_DEEPSEEK_MODEL")
+	if mdl == "" {
+		mdl = "deepseek-chat"
+	}
+
+	sb, err := NewDeepSeek(key, base, mdl, 180).GenerateStoryboard(context.Background(), Input{
+		Topic: "光合作用是怎么回事", DurationTargetS: 18,
+		AspectRatio: model.AspectLandscape, Style: model.StyleColor,
+		Lang: model.PromptLangZH,
+	})
+	if err != nil {
+		t.Fatalf("生成失败：%v", err)
+	}
+	hasHan := func(s string) bool {
+		for _, r := range s {
+			if r >= 0x4E00 && r <= 0x9FFF {
+				return true
+			}
+		}
+		return false
+	}
+	for _, p := range sb.Panels {
+		if !hasHan(p.VisualPromptEN) {
+			t.Errorf("%s 的绘图提示词不含中文：%s", p.PanelID, p.VisualPromptEN)
+		}
+	}
+	for _, c := range sb.Characters {
+		if !hasHan(c.AppearanceEN) {
+			t.Errorf("角色 %s 的形象锚点不含中文：%s", c.ID, c.AppearanceEN)
+		}
+	}
+	if len(sb.Panels) > 0 {
+		t.Logf("首格提示词：%s", sb.Panels[0].VisualPromptEN)
+	}
+	if len(sb.Characters) > 0 {
+		t.Logf("首个角色锚点：%s", sb.Characters[0].AppearanceEN)
+	}
+}

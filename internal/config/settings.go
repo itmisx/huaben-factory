@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"sync"
 
+	"huaben-factory/internal/model"
 	"huaben-factory/internal/store"
 )
 
@@ -17,6 +18,7 @@ const (
 	KeyDeepSeekModel    = "deepseek_model"
 	KeyDeepSeekBaseURL  = "deepseek_base_url"
 	KeyDeepSeekTimeoutS = "deepseek_timeout_s"
+	KeyPromptLang       = "prompt_lang"
 
 	KeyImageBackend      = "image_backend"
 	KeySeedreamModel     = "seedream_model"
@@ -89,6 +91,13 @@ func Fields() []Field {
 			ShowWhen: map[string][]string{KeyTextBackend: {"deepseek"}}},
 
 		// ── 图像 ──
+		{Key: KeyPromptLang, Group: "文本", Label: "提示词语言", Type: "select",
+			Options: []string{"zh", "en"},
+			Help: "绘图提示词与角色形象锚点用哪种语言。Seedream 官方明确支持中英文；" +
+				"英文原是本地 SDXL 的硬约束（其文本编码器 CLIP 只认英文），本项目已不用本地模型。" +
+				"中文让这两块审阅界面真正可读。改动后需重跑剧本分镜",
+			ShowWhen: map[string][]string{KeyTextBackend: {"deepseek"}}},
+
 		{Key: KeyImageBackend, Group: "图像", Label: "图像后端", Type: "select",
 			Options: []string{"seedream", "fake"},
 			Help:    "唯一在线后端为火山方舟 Seedream；本地推理不在本版范围"},
@@ -162,6 +171,7 @@ func defaults() map[string]string {
 	return map[string]string{
 		KeyTextBackend: "deepseek", KeyDeepSeekModel: "deepseek-v4-flash",
 		KeyDeepSeekBaseURL: "https://api.deepseek.com", KeyDeepSeekTimeoutS: "180",
+		KeyPromptLang: model.DefaultPromptLang,
 
 		// 默认取 5.0：与 2560×1440 的默认出图尺寸配套（5.0 有 ≥3,686,400 像素的下限）。
 		// 模型是否可用取决于账号开通情况，探针会把「模型不存在或无权访问」单独报出来。
