@@ -19,9 +19,10 @@ import (
 
 // recorder 收集事件，用于断言编排过程而非只看最终产物。
 type recorder struct {
-	mu     chan struct{}
-	topics []string
-	kinds  map[string]int
+	mu       chan struct{}
+	topics   []string
+	kinds    map[string]int
+	panelEvs []PanelEvent // 留原始事件，便于断言载荷而不只是计数
 }
 
 func newRecorder() *recorder {
@@ -37,6 +38,7 @@ func (r *recorder) Emit(topic string, data any) {
 		r.kinds["stage:"+v.Stage+":"+string(v.State)]++
 	case PanelEvent:
 		r.kinds["panel:"+v.State]++
+		r.panelEvs = append(r.panelEvs, v)
 	case LineEvent:
 		r.kinds["line:"+v.State]++
 	case ComposeEvent:
@@ -44,6 +46,14 @@ func (r *recorder) Emit(topic string, data any) {
 	case StoryStatusEvent:
 		r.kinds["status:"+string(v.Status)]++
 	}
+}
+
+func (r *recorder) panels() []PanelEvent {
+	r.mu <- struct{}{}
+	defer func() { <-r.mu }()
+	out := make([]PanelEvent, len(r.panelEvs))
+	copy(out, r.panelEvs)
+	return out
 }
 
 func setup(t *testing.T) (*store.Store, *Runner, *recorder) {
@@ -309,5 +319,46 @@ func TestRunAudio_记录实际产物路径(t *testing.T) {
 	}
 	if checked == 0 {
 		t.Fatal("没有任何台词产出音频，用例未覆盖到目标路径")
+	}
+}
+
+// 出图完成事件必须带上图片路径。
+//
+// 故事板要到整个阶段收尾才落盘并回传前端，事件不带路径的话，已经画完的格子
+// 得等全部画完才一起显示——用户看到的是「卡住不动，然后一次性全出来」。
+func TestRunImage_完成事件带图片路径(t *testing.T) {
+	st, runner, rec := setup(t)
+	if _, err := st.CreateProject("p1", "科普系列", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	story, err := st.CreateStory("p1", "s1", "光合作用是什么", "用白板漫画讲光合作用", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	story.Storyboard = &model.Storyboard{Version: 1, DurationTargetS: 18,
+		AspectRatio: model.AspectLandscape, Style: model.StyleMono}
+	if err := st.SaveStory(story); err != nil {
+		t.Fatal(err)
+	}
+	if err := runner.Run("p1", "s1", RunRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, runner, "s1")
+
+	var done, withURL int
+	for _, ev := range rec.panels() {
+		if ev.State != "done" {
+			continue
+		}
+		done++
+		if ev.ImageURL != "" {
+			withURL++
+		}
+	}
+	if done == 0 {
+		t.Fatal("没有任何完成事件，用例未覆盖到目标路径")
+	}
+	if withURL != done {
+		t.Errorf("%d 个完成事件中只有 %d 个带了图片路径", done, withURL)
 	}
 }

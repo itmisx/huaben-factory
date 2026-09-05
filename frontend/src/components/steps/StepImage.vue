@@ -6,21 +6,35 @@ import { StoryService } from '../../../bindings/huaben-factory/internal/services
 import type { Panel } from '../../../bindings/huaben-factory/internal/model/models'
 import type { Tone } from '../../lib/format'
 import { attempt, toast } from '../../lib/store'
-import { story, panelState, artifactURL } from '../../lib/workbench'
+import { story, panelState, panelImage, panelRev, artifactURL } from '../../lib/workbench'
 
 const panels = computed(() => story.value?.storyboard?.panels ?? [])
 const regen = ref<Panel | null>(null)
 const opt = ref({ promptOverride: '', seed: null as number | null, persist: false })
 const busy = ref(false)
 
-/** 图片文件名不变但内容会变，重绘后靠这个计数器打破 WebView 缓存。 */
-const bust = ref(0)
+/**
+ * 单格图片的地址。
+ *
+ * 优先取事件带回来的路径：故事板要到整个阶段收尾才落盘并回传，只读
+ * p.image_file 的话，画完的格子得等全部画完才显示。
+ * 版本号在**收到完成事件时**递增，用于打破缓存——重绘后文件名不变、内容已变。
+ */
+function imgSrc(p: Panel): string {
+  const rel = panelImage[p.panel_id] || p.image_file
+  if (!rel) return ''
+  return `${artifactURL(rel)}?v=${panelRev[p.panel_id] ?? 0}`
+}
+
+function hasImage(p: Panel): boolean {
+  return !!(panelImage[p.panel_id] || p.image_file)
+}
 
 function tone(p: Panel): Tone {
   const s = panelState[p.panel_id]
   if (s === 'running') return 'run'
   if (s === 'failed') return 'err'
-  return p.image_file ? 'ok' : 'idle'
+  return hasImage(p) ? 'ok' : 'idle'
 }
 
 function openRegen(p: Panel) {
@@ -41,7 +55,8 @@ async function submitRegen() {
   busy.value = false
   if (r === null) return
   regen.value = null
-  bust.value++
+  // 不在此处打破缓存：这一刻新图还没生成，提前换 URL 等于把旧图重新缓存一遍。
+  // 版本号由完成事件递增（见 lib/workbench.ts）。
   toast('已提交重绘', 'ok')
 }
 </script>
@@ -55,11 +70,7 @@ async function submitRegen() {
   <div v-else class="grid">
     <article v-for="p in panels" :key="p.panel_id" class="card panel">
       <div class="frame">
-        <img
-          v-if="p.image_file"
-          :src="`${artifactURL(p.image_file)}?v=${bust}`"
-          :alt="p.scene"
-        />
+        <img v-if="hasImage(p)" :src="imgSrc(p)" :alt="p.scene" />
         <div v-else class="placeholder">
           <StatusDot :tone="tone(p)" />
           <span class="note">{{ panelState[p.panel_id] === 'running' ? '绘制中' : '尚未出图' }}</span>

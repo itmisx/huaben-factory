@@ -12,6 +12,20 @@ export const story = ref<StoryView | null>(null)
 export const composeProgress = ref(0)
 /** 各格/各句的瞬时运行态，仅存活于本次会话，不进 story.json。 */
 export const panelState = reactive<Record<string, string>>({})
+
+/**
+ * 出图过程中，故事板要到整个阶段收尾才落盘并回传，因此画完的格子得靠事件
+ * 带回来的路径先显示，否则要等全部画完才一起出现。
+ */
+export const panelImage = reactive<Record<string, string>>({})
+
+/**
+ * 每格的产出版本号，仅用于打破 WebView 的图片缓存。
+ * 重绘后文件名不变、内容已变，URL 不换的话看到的仍是旧图；
+ * 而版本号必须在**收到完成事件时**递增——先前是在提交重绘时就加，
+ * 那一刻新图还没生成，等于把旧图重新缓存了一遍。
+ */
+export const panelRev = reactive<Record<string, number>>({})
 export const lineState = reactive<Record<string, string>>({})
 export const lastError = ref('')
 
@@ -24,6 +38,8 @@ export async function openStory(projectId: string, storyId: string) {
   composeProgress.value = 0
   lastError.value = ''
   for (const k of Object.keys(panelState)) delete panelState[k]
+  for (const k of Object.keys(panelImage)) delete panelImage[k]
+  for (const k of Object.keys(panelRev)) delete panelRev[k]
   for (const k of Object.keys(lineState)) delete lineState[k]
 
   const s = await attempt(() => StoryService.Get(projectId, storyId))
@@ -52,6 +68,10 @@ function attach(storyId: string) {
         break
       case 'panel':
         panelState[d.panelId] = d.state
+        if (d.state === 'done') {
+          if (d.imageUrl) panelImage[d.panelId] = d.imageUrl
+          panelRev[d.panelId] = (panelRev[d.panelId] ?? 0) + 1
+        }
         if (d.error) lastError.value = d.error
         break
       case 'line':

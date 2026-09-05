@@ -340,12 +340,15 @@ func (r *Runner) runImage(ctx context.Context, st *model.Story, dir string, only
 			}
 			mu.Lock()
 			// 用 Provider 返回的实际路径：不同后端的图像格式不同（Seedream 返回 JPEG）
-			pn.ImageFile = filepath.Join("panels", filepath.Base(res.Path))
+			rel := filepath.Join("panels", filepath.Base(res.Path))
+			pn.ImageFile = rel
 			pn.ImageBackend = res.Backend
 			pn.Seed = &res.SeedUsed
 			mu.Unlock()
+			// 事件必须带上图片路径：故事板要到整个阶段收尾才落盘并回传前端，
+			// 不带路径的话，已画完的格子得等全部画完才显示得出来。
 			r.bus.Panel(PanelEvent{StoryID: st.StoryID, PanelID: pn.PanelID, State: "done",
-				Seed: &res.SeedUsed})
+				ImageURL: rel, Seed: &res.SeedUsed})
 			return nil
 		})
 	}
