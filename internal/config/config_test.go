@@ -157,3 +157,35 @@ func TestLoad_新默认值能到达既有安装(t *testing.T) {
 		t.Errorf("未改过的项应取当前默认值，实得 %q", s2.Get(KeyTTSEngine))
 	}
 }
+
+// 旧版本留下的配置项应当自然消失，而不是被每次保存重新写回。
+func TestLoad_丢弃已废弃的配置项(t *testing.T) {
+	paths := store.NewPathsAt(t.TempDir())
+	if err := store.WriteJSON(paths.Settings(), map[string]string{
+		"tts_voice":   "zh_female_kailangjiejie_moon_bigtts", // 已按引擎拆分，此键不再存在
+		KeyPanelWidth: "3200",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s := New(paths)
+	if err := s.Load(); err != nil {
+		t.Fatal(err)
+	}
+	if s.Get("tts_voice") != "" {
+		t.Error("已废弃的键不应被加载")
+	}
+	if s.Get(KeyPanelWidth) != "3200" {
+		t.Error("仍然有效的键应保留")
+	}
+	// 保存后文件里也不该再有它
+	if err := s.Set(map[string]string{KeyPanelWidth: "3200"}); err != nil {
+		t.Fatal(err)
+	}
+	var raw map[string]string
+	if err := store.ReadJSON(paths.Settings(), &raw); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := raw["tts_voice"]; ok {
+		t.Error("已废弃的键应在下次保存时消失")
+	}
+}

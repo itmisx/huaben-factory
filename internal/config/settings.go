@@ -212,6 +212,11 @@ func (s *Settings) Load() error {
 		return nil
 	}
 	for k, v := range saved {
+		// 忽略当前 schema 里已不存在的键：旧版本留下的配置项若原样收着，
+		// 会在每次保存时被重新写回（它没有默认值可比对），永远清不掉。
+		if _, known := s.values[k]; !known {
+			continue
+		}
 		s.values[k] = v
 	}
 	return nil
