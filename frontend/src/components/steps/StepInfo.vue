@@ -76,6 +76,7 @@ async function save() {
           <select v-model="form.style" :disabled="story.running">
             <option value="whiteboard_color">白板淡彩</option>
             <option value="whiteboard_bw">白板黑白</option>
+            <option value="full_color">全彩插画</option>
           </select>
         </label>
       </div>

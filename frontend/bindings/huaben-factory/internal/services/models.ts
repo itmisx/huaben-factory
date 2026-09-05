@@ -59,7 +59,7 @@ export interface CreateStoryIn {
     "aspectRatio": string;
 
     /**
-     * whiteboard_bw | whiteboard_color
+     * whiteboard_bw | whiteboard_color | full_color
      */
     "style": string;
 }

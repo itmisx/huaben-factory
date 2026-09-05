@@ -245,9 +245,12 @@ func buildUserPrompt(in Input) string {
 	}
 	// 与锚点同义复述一遍：锚点是给绘图模型看的英文，这里是给编剧模型看的中文，
 	// 两处措辞必须一致，否则编剧会按中文那句去写、锚点又把它压回去
-	if in.Style == model.StyleColor {
+	switch in.Style {
+	case model.StyleFull:
+		b.WriteString("画风：全彩插画，背景整幅铺满颜色，不留白底\n")
+	case model.StyleColor:
 		b.WriteString("画风：黑白线稿 + 少量平涂淡彩（只给关键物体上色，不要渐变与阴影）\n")
-	} else {
+	default:
 		b.WriteString("画风：纯黑白线稿\n")
 	}
 	if in.Script != "" {

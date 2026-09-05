@@ -137,11 +137,12 @@ func (f *FFmpeg) Compose(ctx context.Context, req Request, onProgress Progress) 
 	}
 
 	var fc strings.Builder
+	pad := padColor(req.Story)
 	for i, p := range panels {
 		fmt.Fprintf(&fc, "[%d:v]scale=%d:%d:force_original_aspect_ratio=decrease,"+
-			"pad=%d:%d:(ow-iw)/2:(oh-ih)/2:white,setsar=1,fps=%d,"+
+			"pad=%d:%d:(ow-iw)/2:(oh-ih)/2:%s,setsar=1,fps=%d,"+
 			"fade=t=in:st=0:d=0.2,fade=t=out:st=%s:d=0.2[v%d];",
-			i, req.Width, req.Height, req.Width, req.Height, req.FPS,
+			i, req.Width, req.Height, req.Width, req.Height, pad, req.FPS,
 			ftoa(maxF(p.dur-0.2, 0)), i)
 	}
 	for i := range panels {
@@ -231,6 +232,18 @@ func (f *FFmpeg) Compose(ctx context.Context, req Request, onProgress Progress) 
 // 还在片头留了一段黑场，于是「首帧」必然是纯黑的一张——封面功能上线后仍然
 // 看不到封面，根因就在这里。改从淡入之后开始试，逐个后退，取第一张不全黑的。
 // 末尾留 0 兜底：真的每一张都黑，也要留下一个文件，而不是什么都没有。
+// padColor 是分镜宽高与成片宽高不一致时补边的颜色。
+//
+// 跟着画风走，不是固定值：白板两档本就是纯白底，补白边看不出来；而全彩档
+// 补白边等于在整幅铺满颜色的画面周围加两道白杠——手机端短视频平台叠在上面的
+// 点赞、评论图标正好落在那里，看不清。这一档补黑边，与视频的通用惯例一致。
+func padColor(st *model.Story) string {
+	if st != nil && st.Storyboard != nil && st.Storyboard.Style == model.StyleFull {
+		return "black"
+	}
+	return "white"
+}
+
 var posterOffsets = []string{"0.35", "0.8", "2", "0"}
 
 // ExtractPoster 抽一张能当封面的帧。

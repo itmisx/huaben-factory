@@ -226,7 +226,7 @@ export interface Storyboard {
     "aspect_ratio": string;
 
     /**
-     * whiteboard_bw | whiteboard_color
+     * whiteboard_bw | whiteboard_color | full_color
      */
     "style": string;
     "characters": Character[] | null;

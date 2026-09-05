@@ -76,7 +76,7 @@ type CreateStoryIn struct {
 	Script      string `json:"script"`      // 或粘贴的现成脚本
 	DurationS   int    `json:"durationS"`   // 目标时长
 	AspectRatio string `json:"aspectRatio"` // 16:9 | 9:16
-	Style       string `json:"style"`       // whiteboard_bw | whiteboard_color
+	Style       string `json:"style"`       // whiteboard_bw | whiteboard_color | full_color
 }
 
 func (in CreateStoryIn) validate() error {

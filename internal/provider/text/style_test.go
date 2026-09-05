@@ -42,18 +42,28 @@ func TestStyleAnchor_两档必须真的不同(t *testing.T) {
 // 英文原是本地 SDXL 的硬约束（CLIP 只认英文），本项目不用本地模型，
 // Seedream 官方明确支持中英文，中文让审阅界面可读。
 func TestStyleAnchor_中英两档(t *testing.T) {
-	for _, style := range []string{model.StyleMono, model.StyleColor} {
+	for _, style := range []string{model.StyleMono, model.StyleColor, model.StyleFull} {
 		zh := StyleAnchor(style, model.PromptLangZH)
 		en := StyleAnchor(style, model.PromptLangEN)
 		if zh == en {
 			t.Fatalf("风格 %s 的中英锚点相同，语言开关不起作用", style)
 		}
-		if strings.Contains(zh, "whiteboard doodle") {
-			t.Errorf("中文档不应残留英文骨架词：%s", zh)
+		// 中文档不得残留英文词。全彩档的英文骨架词与白板不同，各查各的。
+		for _, latin := range []string{"whiteboard doodle", "flat vector illustration"} {
+			if strings.Contains(zh, latin) {
+				t.Errorf("风格 %s 的中文档残留英文骨架词 %q：%s", style, latin, zh)
+			}
 		}
-		if !strings.Contains(zh, "白板") {
-			t.Errorf("中文档应含白板骨架：%s", zh)
+	}
+	// 白板两档必须保留白板骨架；全彩档必须不含——它是另一个画种，
+	// 混进「白板」会让模型仍旧留白底，而白底正是这一档要解决的问题。
+	for _, style := range []string{model.StyleMono, model.StyleColor} {
+		if !strings.Contains(StyleAnchor(style, model.PromptLangZH), "白板") {
+			t.Errorf("风格 %s 的中文档应含白板骨架", style)
 		}
+	}
+	if strings.Contains(StyleAnchor(model.StyleFull, model.PromptLangZH), "白板") {
+		t.Error("全彩档不应含白板骨架")
 	}
 	// 中文档的淡彩仍要与黑白档实质不同
 	if StyleAnchor(model.StyleMono, model.PromptLangZH) == StyleAnchor(model.StyleColor, model.PromptLangZH) {
@@ -92,5 +102,37 @@ func TestDefaultStyle_为淡彩(t *testing.T) {
 	}
 	if !strings.Contains(sb.Panels[0].VisualPromptEN, "color") {
 		t.Error("默认档的提示词应含上色要求")
+	}
+}
+
+// 全彩档存在的理由是「白底在手机上会让平台叠的点赞、评论图标看不清」。
+// 因此「背景铺满颜色、不留白底」是这一档的硬要求，不是风格偏好——
+// 少了这句，模型仍会习惯性留白底，这一档就白加了。
+func TestStyleAnchor_全彩档必须明确要求铺满背景(t *testing.T) {
+	zh := StyleAnchor(model.StyleFull, model.PromptLangZH)
+	en := StyleAnchor(model.StyleFull, model.PromptLangEN)
+
+	for _, kw := range []string{"铺满", "不留白底"} {
+		if !strings.Contains(zh, kw) {
+			t.Errorf("中文全彩锚点应含 %q：%s", kw, zh)
+		}
+	}
+	for _, kw := range []string{"filling the entire frame", "no white background"} {
+		if !strings.Contains(en, kw) {
+			t.Errorf("英文全彩锚点应含 %q：%s", kw, en)
+		}
+	}
+	// 三档两两互不相同，否则选了等于没选
+	all := map[string]string{
+		model.StyleMono:  StyleAnchor(model.StyleMono, model.PromptLangEN),
+		model.StyleColor: StyleAnchor(model.StyleColor, model.PromptLangEN),
+		model.StyleFull:  en,
+	}
+	seen := map[string]string{}
+	for style, anchor := range all {
+		if prev, dup := seen[anchor]; dup {
+			t.Errorf("风格 %s 与 %s 的锚点相同", style, prev)
+		}
+		seen[anchor] = style
 	}
 }

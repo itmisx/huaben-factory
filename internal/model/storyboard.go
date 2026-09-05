@@ -64,8 +64,12 @@ const (
 	AspectLandscape = "16:9"
 	AspectPortrait  = "9:16"
 
+	// 前两档是白板画风：纯白底 + 黑墨线，区别只在上不上淡彩。
+	// StyleFull 是另一个画种，不共享白板骨架——白板整幅接近纯白，
+	// 发到手机端短视频平台时，右侧那排白色的点赞/评论图标会与画面糊在一起。
 	StyleMono  = "whiteboard_bw"
 	StyleColor = "whiteboard_color"
+	StyleFull  = "full_color"
 
 	// DefaultStyle 是新故事的默认画风。默认值曾散在编剧、服务层与两个表单里，
 	// 四处各写一份必然漂移——集中在这里，改一处即全链路生效。
@@ -102,7 +106,7 @@ type Storyboard struct {
 	Title           string      `json:"title"`
 	DurationTargetS int         `json:"duration_target_s"`
 	AspectRatio     string      `json:"aspect_ratio"` // 16:9 | 9:16
-	Style           string      `json:"style"`        // whiteboard_bw | whiteboard_color
+	Style           string      `json:"style"`        // whiteboard_bw | whiteboard_color | full_color
 	Characters      []Character `json:"characters"`
 	Panels          []Panel     `json:"panels"`
 }

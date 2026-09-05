@@ -19,11 +19,16 @@ func NewFake() *Fake { return &Fake{} }
 
 func (f *Fake) ID() string { return "fake" }
 
-// 风格锚点分两档，逐格复用同一段以保证跨格风格一致。
+// 风格锚点分三档，逐格复用同一段以保证跨格风格一致。
 //
-// 两档共享「白板 + 黑色墨线 + 纯白底 + 细线 + 简形」的骨架，差别只在上色：
+// 前两档共享「白板 + 黑色墨线 + 纯白底 + 细线 + 简形」的骨架，差别只在上色：
 // 黑白档显式写 no color，淡彩档改为少量平涂色块并禁止渐变——若不显式禁止，
 // 模型容易滑向写实插画，与白板手绘的观感冲突。
+//
+// 第三档 StyleFull 是另一个画种，**刻意不共享白板骨架**。白板两档整幅接近纯白，
+// 发到手机端短视频平台后，叠在画面右侧那排白色的点赞/评论图标会与背景糊成一片，
+// 看不清。所以全彩档的锚点里「背景整幅铺满颜色」是硬要求，不是风格偏好——
+// 少了它，模型仍会习惯性留白底，这一档就白加了。
 const anchorBaseEN = "whiteboard doodle comic strip, black ink hand-drawn sketch on plain white background, " +
 	"thin outline, simple cartoon shapes, "
 
@@ -36,6 +41,13 @@ const (
 
 	anchorMonoZH  = anchorBaseZH + "不上色，无阴影，干净简洁的白板插画"
 	anchorColorZH = anchorBaseZH + "仅给关键物体平涂少量淡彩，配色克制，无渐变，无阴影，干净简洁的白板插画"
+
+	anchorFullEN = "full-color illustrated comic panel, flat vector illustration, " +
+		"bold clean outlines, rich saturated colors, " +
+		"fully painted colored background filling the entire frame, no white background, " +
+		"simple soft shading, modern editorial illustration"
+	anchorFullZH = "全彩插画漫画分镜，扁平矢量插画风，描边干净利落，配色饱和鲜明，" +
+		"背景整幅铺满颜色、不留白底，简单柔和的明暗，现代编辑插画风"
 )
 
 // 画面内禁止出现文字：白板漫画的文字全部由字幕层呈现。
@@ -47,16 +59,24 @@ const (
 // StyleAnchor 返回该风格档、该语言的锚点。
 // 未知取值一律退回「英文 + 黑白」——那是唯一被实跑验证过的组合，宁可保守。
 func StyleAnchor(style, lang string) string {
-	if lang == model.PromptLangZH {
-		if style == model.StyleColor {
+	zh := lang == model.PromptLangZH
+	switch style {
+	case model.StyleFull:
+		if zh {
+			return anchorFullZH
+		}
+		return anchorFullEN
+	case model.StyleColor:
+		if zh {
 			return anchorColorZH
 		}
-		return anchorMonoZH
-	}
-	if style == model.StyleColor {
 		return anchorColorEN
+	default:
+		if zh {
+			return anchorMonoZH
+		}
+		return anchorMonoEN
 	}
-	return anchorMonoEN
 }
 
 // Negative 返回该语言的否定串。
