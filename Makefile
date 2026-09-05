@@ -52,7 +52,10 @@ package-windows: deps ## 交叉编译并打成 Windows 安装器 → bin/*-insta
 	wails3 task windows:package ARCH=amd64
 
 bindings: ## 重新生成前端 TS 绑定（改了 services 层的导出方法后必跑）
-	wails3 generate bindings -ts
+	# 参数必须与 build/Taskfile.yml 里构建流水线用的一致：那边带 -i（生成接口
+	# 而非类）和 -clean。少一个 -i 就会产出另一种形态，于是每次构建都把绑定改回去，
+	# 制造出与本次改动无关的大片 diff。
+	wails3 generate bindings -ts -i -clean=true
 
 deps: frontend/node_modules ## 安装前端依赖（已装则跳过）
 
