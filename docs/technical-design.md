@@ -979,7 +979,13 @@ type FfmpegInfo struct {
 现首格 `show_start_s = 0` 并把这 0.3 秒吸收进自身时长，台词起点一律不动。
 `TestBuildTimeline_与旧实现逐值一致` 记录了这处偏离及其理由。
 
-### 5.11 日志与错误码（`internal/logx`）
+#> **踩过的坑:DeepSeek 的 `max_tokens` 是「思考 + 正文」共用的。**
+> `usage.completion_tokens_details.reasoning_tokens` 是 `completion_tokens` 的明细项,
+> 而 v4 系列 `thinking.type` 默认 `enabled`。曾经给它设过 8192 的「合理默认值」,
+> 结果正文只用了约 3000 token 却照样 `finish_reason=length`——预算被思考吃光了。
+> 思考消耗不可预测,任何固定上限都是在赌。默认不发送该参数。
+
+## 5.11 日志与错误码（`internal/logx`）
 
 - `log/slog` + 自实现滚动（单文件 10MB × 5）写 `~/.huaben-factory/logs/app.log`；
 - **禁止**记录密钥与提示词全文（debug 开关打开时才记提示词前 80 字符）；

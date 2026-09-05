@@ -92,7 +92,10 @@ func Fields() []Field {
 			ShowWhen: map[string][]string{KeyTextBackend: {"deepseek"}}},
 		{Key: KeyDeepSeekMaxTokens, Group: "文本", Label: "输出上限（tokens）", Type: "int",
 			Min: 0, Max: 32768,
-			Help: "0 表示不限定，由服务端默认值决定。太小会截断分镜，太大可能被服务端拒绝"},
+			ShowWhen: map[string][]string{KeyTextBackend: {"deepseek"}},
+			Help: "0（默认）表示不发送该参数，由服务端决定。注意这个上限是「思考 + 正文」" +
+				"共用的：模型默认开思考，其消耗不可预测，填一个具体值等于在赌思考长度。" +
+				"仅在对接第三方端点或需要控成本时才填"},
 
 		// ── 图像 ──
 		{Key: KeyPromptLang, Group: "文本", Label: "提示词语言", Type: "select",
@@ -174,7 +177,7 @@ func Fields() []Field {
 func defaults() map[string]string {
 	return map[string]string{
 		KeyTextBackend: "deepseek", KeyDeepSeekModel: "deepseek-v4-flash",
-		KeyDeepSeekBaseURL: "https://api.deepseek.com", KeyDeepSeekTimeoutS: "180", KeyDeepSeekMaxTokens: "8192",
+		KeyDeepSeekBaseURL: "https://api.deepseek.com", KeyDeepSeekTimeoutS: "180", KeyDeepSeekMaxTokens: "0",
 		KeyPromptLang: model.DefaultPromptLang,
 
 		// 默认取 5.0：与 2560×1440 的默认出图尺寸配套（5.0 有 ≥3,686,400 像素的下限）。

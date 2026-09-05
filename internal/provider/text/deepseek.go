@@ -137,6 +137,16 @@ type chatResp struct {
 		Message string `json:"message"`
 		Type    string `json:"type"`
 	} `json:"error"`
+	// Usage 用于诊断截断。reasoning_tokens 挂在 completion_tokens_details 之下，
+	// 说明思考消耗是 completion 的明细项——也就同样计入 max_tokens。
+	// 曾经为定位一次截断花了两轮实测加估算，把这三个数带出来以后就是白送的。
+	Usage struct {
+		PromptTokens     int `json:"prompt_tokens"`
+		CompletionTokens int `json:"completion_tokens"`
+		Details          struct {
+			ReasoningTokens int `json:"reasoning_tokens"`
+		} `json:"completion_tokens_details"`
+	} `json:"usage"`
 }
 
 func (d *DeepSeek) GenerateStoryboard(ctx context.Context, in Input) (*model.Storyboard, error) {
@@ -163,8 +173,29 @@ func (d *DeepSeek) GenerateStoryboard(ctx context.Context, in Input) (*model.Sto
 	// 传输重试不消耗校验轮次：网络抖动不是模型的错，不该占用它修正格式的机会。
 	var lastErr error
 	fixes := 0
+	// effMax 是本次实际发送的上限。截断时撤成 0（不发送）再试一次——
+	// 这个上限是「思考 + 正文」共用的，而思考消耗不可预测，任何固定值都是在赌。
+	// 撤掉不危险：模型自身的输出上限远高于分镜所需。
+	effMax, widened := d.MaxTokens, false
 	for call := 0; call < maxCalls; call++ {
-		raw, err := d.chat(ctx, msgs)
+		out, err := d.chat(ctx, msgs, effMax)
+		if out.Truncated {
+			if effMax > 0 && !widened {
+				effMax, widened = 0, true
+				if in.OnRetry != nil {
+					in.OnRetry(call+1, "输出被截断，撤掉输出上限重试")
+				}
+				continue // 消耗一次调用预算，但不占用校验轮次，也不必退避
+			}
+			// 已经不限上限还截断：不是 max_tokens 的问题，重试没有意义
+			e := model.Errf(model.CodeInvalidInput,
+				"编剧输出被截断，且已在不限输出上限的情况下重试过。请调低目标时长")
+			if out.Usage.CompletionTokens > 0 {
+				e = e.With("usage", fmt.Sprintf("正文+思考 %d tokens（其中思考 %d）",
+					out.Usage.CompletionTokens, out.Usage.ReasoningTokens))
+			}
+			return nil, e
+		}
 		if err != nil {
 			lastErr = err
 			ae, ok := err.(*model.AppError)
@@ -182,7 +213,7 @@ func (d *DeepSeek) GenerateStoryboard(ctx context.Context, in Input) (*model.Sto
 			continue
 		}
 
-		sb, verr := parseAndValidate(raw, in)
+		sb, verr := parseAndValidate(out.Raw, in)
 		if verr == nil {
 			return sb, nil
 		}
@@ -192,7 +223,7 @@ func (d *DeepSeek) GenerateStoryboard(ctx context.Context, in Input) (*model.Sto
 		}
 		fixes++
 		msgs = append(msgs,
-			chatMsg{Role: "assistant", Content: raw},
+			chatMsg{Role: "assistant", Content: out.Raw},
 			chatMsg{Role: "user", Content: "上次输出不符合要求，请修正后重新输出完整 JSON：\n" + verr.Error()})
 	}
 	if ae, ok := lastErr.(*model.AppError); ok {
@@ -227,7 +258,27 @@ func buildUserPrompt(in Input) string {
 	return b.String()
 }
 
-func (d *DeepSeek) chat(ctx context.Context, msgs []chatMsg) (string, error) {
+// chatOut 是一次请求的结果。用结构体而不是多返回值：
+// 已经有 raw / truncated / usage 三样，再加就没人记得住顺序了。
+// usage 也不能存在 DeepSeek 结构体上——同一个实例会被多个 goroutine 用（编剧走并发闸，容量 2）。
+type chatOut struct {
+	Raw       string
+	Truncated bool
+	Usage     usageInfo
+}
+
+type usageInfo struct {
+	PromptTokens     int
+	CompletionTokens int
+	ReasoningTokens  int
+}
+
+// chat 发一次请求。
+//
+// 截断不作为 error 返回，而是 truncated=true——调用方需要据此撤掉上限重试，
+// 这个决策 chat 自己做不了（它不知道这是第几次尝试）。
+// raw 在截断时可能是空串：截断有可能发生在思考阶段还没结束时。
+func (d *DeepSeek) chat(ctx context.Context, msgs []chatMsg, maxTok int) (chatOut, error) {
 	ctx, cancel := context.WithTimeout(ctx, d.Timeout)
 	defer cancel()
 
@@ -235,12 +286,12 @@ func (d *DeepSeek) chat(ctx context.Context, msgs []chatMsg) (string, error) {
 		Model: d.Model, Messages: msgs,
 		ResponseFormat: map[string]any{"type": "json_object"},
 		Temperature:    0.7,
-		MaxTokens:      d.MaxTokens,
+		MaxTokens:      maxTok,
 	})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
 		d.BaseURL+"/chat/completions", bytes.NewReader(body))
 	if err != nil {
-		return "", err
+		return chatOut{}, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+d.APIKey)
@@ -251,48 +302,54 @@ func (d *DeepSeek) chat(ctx context.Context, msgs []chatMsg) (string, error) {
 		// 把「等了 180 秒没等到」误诊成「网络不通」，排查方向直接跑偏。
 		var ne net.Error
 		if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()) {
-			return "", model.Wrap(err, model.CodeNetworkUnreachable,
+			return chatOut{}, model.Wrap(err, model.CodeNetworkUnreachable,
 				"DeepSeek 响应超时（超过 %s）", d.Timeout)
 		}
 		if errors.Is(err, context.Canceled) {
-			return "", ctx.Err()
+			return chatOut{}, ctx.Err()
 		}
-		return "", model.Wrap(err, model.CodeNetworkUnreachable, "无法连接 DeepSeek")
+		return chatOut{}, model.Wrap(err, model.CodeNetworkUnreachable, "无法连接 DeepSeek")
 	}
 	defer resp.Body.Close()
 	data, _ := io.ReadAll(resp.Body)
 
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
-		return "", model.Errf(model.CodeDeepSeekKeyInvalid, "DeepSeek 凭据无效或已过期")
+		return chatOut{}, model.Errf(model.CodeDeepSeekKeyInvalid, "DeepSeek 凭据无效或已过期")
 	case resp.StatusCode == http.StatusTooManyRequests:
-		return "", model.Errf(model.CodeRateLimit, "DeepSeek 触发限流")
+		return chatOut{}, model.Errf(model.CodeRateLimit, "DeepSeek 触发限流")
 	case resp.StatusCode >= 500:
 		// 服务端错误值得重试。此前压成 CodeInternal（Retryable 为 false），
 		// 于是 DeepSeek 高峰期的 503 会让整步一击毙命。
-		return "", model.Errf(model.CodeNetworkUnreachable, "DeepSeek 服务端错误 %d：%s",
+		return chatOut{}, model.Errf(model.CodeNetworkUnreachable, "DeepSeek 服务端错误 %d：%s",
 			resp.StatusCode, truncate(string(data), 200))
 	case resp.StatusCode >= 400:
-		return "", model.Errf(model.CodeInternal, "DeepSeek 返回 %d：%s",
+		return chatOut{}, model.Errf(model.CodeInternal, "DeepSeek 返回 %d：%s",
 			resp.StatusCode, truncate(string(data), 200))
 	}
 
 	var cr chatResp
 	if err := json.Unmarshal(data, &cr); err != nil {
-		return "", model.Wrap(err, model.CodeInternal, "DeepSeek 响应解析失败")
+		return chatOut{}, model.Wrap(err, model.CodeInternal, "DeepSeek 响应解析失败")
 	}
 	if cr.Error != nil {
-		return "", model.Errf(model.CodeInternal, "DeepSeek 错误：%s", cr.Error.Message)
+		return chatOut{}, model.Errf(model.CodeInternal, "DeepSeek 错误：%s", cr.Error.Message)
+	}
+	u := usageInfo{
+		PromptTokens:     cr.Usage.PromptTokens,
+		CompletionTokens: cr.Usage.CompletionTokens,
+		ReasoningTokens:  cr.Usage.Details.ReasoningTokens,
 	}
 	if len(cr.Choices) == 0 {
-		return "", model.Errf(model.CodeInternal, "DeepSeek 未返回任何结果")
+		return chatOut{}, model.Errf(model.CodeInternal, "DeepSeek 未返回任何结果")
 	}
 	if cr.Choices[0].FinishReason == "length" {
-		// 截断不是「格式没写对」，让模型再来一遍同样会截断。直接给可执行的建议。
-		return "", model.Errf(model.CodeInvalidInput,
-			"编剧输出被截断（超出 max_tokens）。请调低目标时长，或在设置页「文本」组调高输出上限")
+		// 交给调用方决定怎么办：撤掉上限重试一次，还是就此放弃。
+		// content 此时可能是空串——截断有可能发生在思考阶段还没结束时，
+		// 那种情况下连半截正文都没有，「续写」这条路从根上走不通。
+		return chatOut{Raw: cr.Choices[0].Message.Content, Truncated: true, Usage: u}, nil
 	}
-	return cr.Choices[0].Message.Content, nil
+	return chatOut{Raw: cr.Choices[0].Message.Content, Usage: u}, nil
 }
 
 // rawStoryboard 是模型输出的中间结构，字段比 model.Storyboard 少——
