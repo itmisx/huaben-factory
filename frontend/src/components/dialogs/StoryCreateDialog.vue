@@ -66,7 +66,7 @@ async function submit() {
     <div class="triple mt">
       <label class="field">
         <span>目标时长（秒）</span>
-        <input v-model.number="form.durationS" type="number" min="15" max="600" />
+        <input v-model.number="form.durationS" type="number" min="15" max="180" />
       </label>
       <label class="field">
         <span>画幅</span>

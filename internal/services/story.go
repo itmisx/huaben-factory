@@ -89,7 +89,20 @@ func (in CreateStoryIn) validate() error {
 	if in.AspectRatio != "" && in.AspectRatio != model.AspectLandscape && in.AspectRatio != model.AspectPortrait {
 		return model.Errf(model.CodeInvalidInput, "画幅取值非法：%s", in.AspectRatio)
 	}
-	return nil
+	return validDuration(in.DurationS)
+}
+
+// validDuration 校验目标时长。0 表示沿用默认值，不算错。
+//
+// 此前只有前端 input 的 min/max 属性，后端一行不查——绕过界面即失效，
+// 而一个过大的时长不会在提交时报错，会在编剧那一步反复超时后才失败。
+func validDuration(d int) error {
+	if d == 0 || (d >= model.MinDurationS && d <= model.MaxDurationS) {
+		return nil
+	}
+	return model.Errf(model.CodeInvalidInput,
+		"目标时长需在 %d–%d 秒之间，实得 %d 秒。更长的片子需要分批生成，暂不支持",
+		model.MinDurationS, model.MaxDurationS, d)
 }
 
 func (s *StoryService) Create(projectID string, in CreateStoryIn) (*StoryView, error) {
@@ -162,6 +175,8 @@ func (s *StoryService) Update(projectID, storyID string, in UpdateStoryIn) (*Sto
 	st.Script = strings.TrimSpace(in.Script)
 	if st.Storyboard != nil {
 		if in.DurationS != 0 {
+			// 范围已由函数开头的 in.validate() 统一把关（UpdateStoryIn 是
+			// CreateStoryIn 的别名，共用同一套校验）
 			st.Storyboard.DurationTargetS = in.DurationS
 		}
 		if in.AspectRatio != "" {
