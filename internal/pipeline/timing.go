@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"huaben-factory/internal/model"
+	"huaben-factory/internal/proc"
 )
 
 // 时间轴常量。**逐行移植自旧项目 whiteboard-video 的 services/timing.py，不得改动**——
@@ -132,9 +133,11 @@ func WriteCaptions(dir string, sb *model.Storyboard) error {
 func ProbeDuration(ctx context.Context, ffprobe, path string) (float64, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, ffprobe,
+	cmd := exec.CommandContext(ctx, ffprobe,
 		"-v", "error", "-show_entries", "format=duration",
-		"-of", "default=noprint_wrappers=1:nokey=1", path).Output()
+		"-of", "default=noprint_wrappers=1:nokey=1", path)
+	proc.Hide(cmd)
+	out, err := cmd.Output()
 	if err != nil {
 		return 0, model.Wrap(err, model.CodeFfmpegFailed, "ffprobe 读取时长失败")
 	}

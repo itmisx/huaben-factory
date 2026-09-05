@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"huaben-factory/internal/proc"
 )
 
 // Info 是探测结果，直接交给前端渲染安装引导。
@@ -104,7 +106,9 @@ func probeSibling(ffmpegPath string) string {
 func run(ctx context.Context, bin string, args ...string) string {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, bin, args...).Output()
+	cmd := exec.CommandContext(ctx, bin, args...)
+	proc.Hide(cmd)
+	out, err := cmd.Output()
 	if err != nil {
 		return ""
 	}

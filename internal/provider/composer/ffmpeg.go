@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"huaben-factory/internal/model"
+	"huaben-factory/internal/proc"
 	"huaben-factory/internal/render"
 )
 
@@ -195,6 +196,7 @@ func (f *FFmpeg) Compose(ctx context.Context, req Request, onProgress Progress) 
 		"-movflags", "+faststart", out)
 
 	cmd := exec.CommandContext(ctx, f.Bin, args...)
+	proc.Hide(cmd)
 	configureProcGroup(cmd) // Windows 上需按进程组终止，否则 ffmpeg 会残留
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -276,6 +278,7 @@ func grabFrame(ctx context.Context, bin, video, out, ss string) error {
 	cmd := exec.CommandContext(ctx, bin,
 		"-y", "-hide_banner", "-loglevel", "error",
 		"-ss", ss, "-i", video, "-frames:v", "1", "-q:v", "3", out)
+	proc.Hide(cmd)
 	if err := cmd.Run(); err != nil {
 		return err
 	}

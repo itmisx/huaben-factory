@@ -12,6 +12,7 @@ import (
 	"huaben-factory/internal/ffbin"
 	"huaben-factory/internal/model"
 	"huaben-factory/internal/orchestr"
+	"huaben-factory/internal/proc"
 )
 
 // SystemService 提供桌面端特有的能力：原生对话框、文件管理器跳转、依赖自检。
@@ -83,6 +84,7 @@ func (s *SystemService) RevealInFolder(path string) error {
 	default:
 		cmd = exec.Command("xdg-open", path)
 	}
+	proc.Hide(cmd)
 	if err := cmd.Start(); err != nil {
 		return model.Wrap(err, model.CodeInternal, "无法打开文件管理器")
 	}
