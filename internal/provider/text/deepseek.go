@@ -339,7 +339,19 @@ func (d *DeepSeek) chat(ctx context.Context, msgs []chatMsg, maxTok int) (chatOu
 
 	var cr chatResp
 	if err := json.Unmarshal(data, &cr); err != nil {
-		return chatOut{}, model.Wrap(err, model.CodeInternal, "DeepSeek 响应解析失败")
+		// 走到这里意味着「HTTP 200，但正文不是 JSON」。原先只报一句
+		// 「响应解析失败」，把唯一能定位原因的东西——正文本身——丢掉了，
+		// 于是这条错误除了「失败了」什么也没说。
+		msg := "DeepSeek 返回的内容不是 JSON"
+		if bytes.HasPrefix(bytes.TrimSpace(data), []byte("<")) {
+			// 返回网页而非 JSON，几乎都是中间有东西拦了：企业代理、
+			// 安全软件的 TLS 检查、或者要登录的公共网络。
+			msg = "DeepSeek 返回的是网页而不是 JSON，通常是代理或安全软件拦截了请求"
+		}
+		return chatOut{}, model.Wrap(err, model.CodeInternal, "%s", msg).
+			With("status", resp.StatusCode).
+			With("content_type", resp.Header.Get("Content-Type")).
+			With("body", truncate(string(data), 300))
 	}
 	if cr.Error != nil {
 		return chatOut{}, model.Errf(model.CodeInternal, "DeepSeek 错误：%s", cr.Error.Message)
@@ -400,7 +412,11 @@ func parseAndValidate(raw string, in Input) (*model.Storyboard, error) {
 
 	var r rawStoryboard
 	if err := json.Unmarshal([]byte(raw), &r); err != nil {
-		return nil, fmt.Errorf("JSON 解析失败：%v", err)
+		// 带上模型实际吐出来的开头。这段会原样进下一轮的修正提示，
+		// 也会落进最终错误——只说「解析失败」的话，无从判断是模型加了
+		// 解释性文字、还是输出被拦腰截断。
+		return nil, fmt.Errorf("JSON 解析失败：%v；实际输出开头：%s",
+			err, truncate(raw, 200))
 	}
 	if len(r.Panels) == 0 {
 		return nil, fmt.Errorf("panels 为空")
@@ -499,11 +515,15 @@ func orInt(v, d int) int {
 	return v
 }
 
+// truncate 按字符数截断，不按字节。
+// 按字节截会把中文切成半个字符，错误信息里出现一串乱码——本来是拿来排查的东西，
+// 反而先要排查它自己。
 func truncate(s string, n int) string {
-	if len(s) <= n {
+	r := []rune(s)
+	if len(r) <= n {
 		return s
 	}
-	return s[:n] + "…"
+	return string(r[:n]) + "…"
 }
 
 // Probe 只验凭据与网络，不产生 token 消耗：GET /models 是免费只读端点。

@@ -424,3 +424,73 @@ func TestDeepSeek_默认不发送max_tokens(t *testing.T) {
 		t.Errorf("请求体里出现了 max_tokens = %v，默认应当整个不发送", body["max_tokens"])
 	}
 }
+
+// 「HTTP 200 但正文不是 JSON」必须把正文带进错误里。
+//
+// 原先只报一句「响应解析失败」，而唯一能定位原因的东西就是那段正文——
+// 是被代理拦了、还是服务端返回了别的东西，光看那句话分不出来，
+// 用户报上来也没法查。
+func TestDeepSeek_返回非JSON时要带上正文(t *testing.T) {
+	fastBackoff(t)
+	const page = `<html><head><title>403 Forbidden</title></head><body>blocked by proxy</body></html>`
+	d, calls := srv(t, func(w http.ResponseWriter, _ *http.Request, _ int) {
+		w.Header().Set("Content-Type", "text/html")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(page))
+	})
+
+	_, err := d.GenerateStoryboard(context.Background(),
+		Input{Topic: "光合作用", DurationTargetS: 60})
+	if err == nil {
+		t.Fatal("期望报错")
+	}
+	ae, ok := err.(*model.AppError)
+	if !ok {
+		t.Fatalf("期望 *AppError，实得 %T：%v", err, err)
+	}
+	// 返回网页几乎都是中间有东西拦了，文案要把这条线索直接给出来
+	if !strings.Contains(ae.Message, "网页") {
+		t.Errorf("文案应点明返回的是网页：%s", ae.Message)
+	}
+	body, _ := ae.Detail["body"].(string)
+	if !strings.Contains(body, "403 Forbidden") {
+		t.Errorf("Detail 里应带上正文，实得 %q", body)
+	}
+	if ct, _ := ae.Detail["content_type"].(string); !strings.Contains(ct, "text/html") {
+		t.Errorf("Detail 里应带上 Content-Type，实得 %q", ct)
+	}
+	// 这类错误不该重试：拦截是持续状态，重试只是把失败推迟几十秒
+	if *calls != 1 {
+		t.Errorf("不该重试，实际调用 %d 次", *calls)
+	}
+}
+
+// 模型返回的正文不是 JSON 时，错误里要带上它实际输出了什么。
+// 只说「解析失败」的话，分不清是模型加了解释性文字还是输出被拦腰截断。
+func TestDeepSeek_模型输出非JSON时要带上实际输出(t *testing.T) {
+	fastBackoff(t)
+	d, _ := srv(t, func(w http.ResponseWriter, _ *http.Request, _ int) {
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"好的，我来为你编写分镜脚本。"},` +
+			`"finish_reason":"stop"}]}`))
+	})
+
+	_, err := d.GenerateStoryboard(context.Background(),
+		Input{Topic: "光合作用", DurationTargetS: 60})
+	if err == nil {
+		t.Fatal("期望报错")
+	}
+	// 断言 Detail["cause"] 而不是 Error()：界面读的正是前者
+	// （store.ts 的 errText 会把它拼成「概括（原因）」），
+	// AppError.Error() 只给出「码 + 概括」。
+	ae, ok := err.(*model.AppError)
+	if !ok {
+		t.Fatalf("期望 *AppError，实得 %T：%v", err, err)
+	}
+	cause, _ := ae.Detail["cause"].(string)
+	if !strings.Contains(cause, "实际输出开头") {
+		t.Errorf("cause 里应带上模型实际输出，实得 %q", cause)
+	}
+	if !strings.Contains(cause, "我来为你编写分镜脚本") {
+		t.Errorf("cause 里应能看到模型到底吐了什么，实得 %q", cause)
+	}
+}
