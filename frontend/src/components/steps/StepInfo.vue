@@ -31,7 +31,7 @@ async function save() {
   }))
   busy.value = false
   if (!r) return
-  // 后端返回被本次改动作废的阶段——命题变了，已有分镜就不再对应
+  // 后端返回被本次改动作废的阶段——故事简述变了，已有分镜就不再对应
   invalidated.value = r[1] ?? []
   if (invalidated.value.length) {
     toast(`已保存；${invalidated.value.length} 个步骤因此需要重跑`, 'ok')
@@ -47,16 +47,17 @@ async function save() {
   <div v-if="story" class="col">
     <section class="card">
       <h3>基本信息</h3>
-      <p class="sub mt-s">命题与目标时长决定编剧的产出；改动会作废受影响的后续步骤。</p>
+      <p class="sub mt-s">故事简述与目标时长决定编剧的产出；改动会作废受影响的后续步骤。</p>
 
-      <label class="field mt">
-        <span>命题</span>
-        <input v-model="form.topic" :disabled="story.running" />
-      </label>
       <label class="field mt">
         <span>标题</span>
         <input v-model="form.title" :disabled="story.running" />
       </label>
+      <label class="field mt">
+        <span>故事简述</span>
+        <input v-model="form.topic" :disabled="story.running" />
+      </label>
+      <p class="note mt-s">简述是喂给编剧的输入，改它会作废分镜；标题只是这一话的名字，随时可改。</p>
 
       <div class="triple mt">
         <label class="field">

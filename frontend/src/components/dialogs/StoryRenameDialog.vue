@@ -44,7 +44,7 @@ async function submit() {
       <span>标题</span>
       <input v-model="title" autofocus @keyup.enter="submit" />
     </label>
-    <p class="note mt-s">仅改动标题，不影响命题与既有分镜。</p>
+    <p class="note mt-s">仅改动标题，不影响故事简述与既有分镜。</p>
 
     <template #actions>
       <button class="ghost" @click="closeDialog">取消</button>

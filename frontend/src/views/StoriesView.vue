@@ -63,7 +63,7 @@ async function reveal() {
 
     <div v-if="!stories.length" class="card empty">
       <h3>该项目下尚无故事</h3>
-      <p class="sub">给一个命题，编剧会产出分镜与角色。</p>
+      <p class="sub">给一段故事简述，编剧会产出分镜与角色。</p>
       <button class="primary" @click="openCreate">新建故事</button>
     </div>
 

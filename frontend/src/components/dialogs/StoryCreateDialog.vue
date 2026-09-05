@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import Modal from '../Modal.vue'
 import { StoryService } from '../../../bindings/huaben-factory/internal/services'
 import type { CreateStoryIn } from '../../../bindings/huaben-factory/internal/services/models'
@@ -12,15 +12,33 @@ const form = ref<CreateStoryIn>({
 })
 const busy = ref(false)
 
+/**
+ * 能否创建：后端要的是「简述或脚本至少有一个」，此处必须与之一致。
+ * 原先只看简述，于是贴了脚本却没填简述时，「创建」是灰的而后端本来收得下——
+ * 按钮点不动又不给理由，是最难自查的一种卡住。
+ */
+const canCreate = computed(() =>
+  !!(form.value.topic.trim() || form.value.script.trim()),
+)
+
+/** 标题留空时的兜底。后端不收空标题，所以这里必须兜出一个非空值。 */
+function fallbackTitle(): string {
+  const topic = form.value.topic.trim()
+  if (topic) return topic
+  const line = form.value.script.trim().split('\n')[0]?.trim() ?? ''
+  return line.length > 30 ? line.slice(0, 30) : line
+}
+
 async function submit() {
   const pid = dialog.projectId
-  if (!pid || !form.value.topic.trim() || busy.value) return
+  if (!pid || !canCreate.value || busy.value) return
   busy.value = true
   const s = await attempt(() =>
     StoryService.Create(pid, {
       ...form.value,
-      title: form.value.title.trim() || form.value.topic.trim(),
+      title: form.value.title.trim() || fallbackTitle(),
       topic: form.value.topic.trim(),
+      script: form.value.script.trim(),
       durationS: Number(form.value.durationS) || 60,
     }),
   )
@@ -35,15 +53,15 @@ async function submit() {
 <template>
   <Modal title="新建故事" wide @close="closeDialog">
     <label class="field">
-      <span>命题</span>
-      <input v-model="form.topic" placeholder="如：光合作用是怎么回事" autofocus />
+      <span>标题（留空则取简述首句）</span>
+      <input v-model="form.title" placeholder="如：光合作用" autofocus />
     </label>
-    <p class="note mt-s">角色表与分镜由编剧依命题产出，无需在此填写。</p>
 
     <label class="field mt">
-      <span>标题（留空则取命题）</span>
-      <input v-model="form.title" />
+      <span>故事简述</span>
+      <input v-model="form.topic" placeholder="如：光合作用是怎么回事" />
     </label>
+    <p class="note mt-s">角色表与分镜由编剧依故事简述产出，无需在此填写。</p>
 
     <div class="triple mt">
       <label class="field">
@@ -73,7 +91,7 @@ async function submit() {
 
     <template #actions>
       <button class="ghost" @click="closeDialog">取消</button>
-      <button class="primary" :disabled="!form.topic.trim() || busy" @click="submit">创建</button>
+      <button class="primary" :disabled="!canCreate || busy" @click="submit">创建</button>
     </template>
   </Modal>
 </template>

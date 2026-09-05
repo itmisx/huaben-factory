@@ -115,7 +115,7 @@ function charLines(id: string): number {
 <template>
   <div v-if="!panels.length" class="card empty">
     <h3>尚无分镜</h3>
-    <p class="sub">点击右上「运行到本步」，由编剧依命题产出角色表与分镜。</p>
+    <p class="sub">点击右上「运行到本步」，由编剧依故事简述产出角色表与分镜。</p>
   </div>
 
   <section v-else class="card sheet">
@@ -133,7 +133,7 @@ function charLines(id: string): number {
         <p class="note meta">
           {{ tab === 'panels'
             ? `共 ${panels.length} 格 · ${lineCount} 句 · 目标 ${story?.storyboard?.duration_target_s} 秒`
-            : '编剧依命题生成，形象描述逐字复用进各格提示词' }}
+            : '编剧依故事简述生成，形象描述逐字复用进各格提示词' }}
         </p>
 
         <ul v-if="tab === 'panels'" class="items">
