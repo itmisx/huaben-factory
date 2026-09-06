@@ -9,10 +9,11 @@ import (
 	"time"
 )
 
-// 两个接缝，都是为了让 rename 的重试能在 macOS 上被测到——
+// 这几个接缝都是为了让重试逻辑在 macOS 上被测到——
 // 真实故障只在 Windows 上发生，没有注入点就等于改完无从验证。
 var (
 	osRename        = os.Rename
+	osReadFile      = os.ReadFile
 	renameTransient = isTransientRename
 
 	// 退避 10/20/40/80/160/320ms，约 630ms 封顶。
@@ -81,13 +82,47 @@ func WriteJSON(path string, v any) error {
 	return writeAtomic(path, append(data, '\n'))
 }
 
-// ReadJSON 读取并解析。文件不存在时返回 fs.ErrNotExist，调用方据此区分"没有"与"坏了"。
+// ParseError 表示文件读到了，但内容不是合法 JSON。
+//
+// 与「读不出来」必须分得开：两者的原因、处理方式、给用户的话都不一样。
+// 先前二者混在一起，Windows 上一次瞬时的文件占用会被报成「解析失败」，
+// 让人以为数据坏了——而数据好端端的。
+type ParseError struct {
+	Path string
+	Err  error
+}
+
+func (e *ParseError) Error() string { return e.Err.Error() }
+func (e *ParseError) Unwrap() error { return e.Err }
+
+// IsParseError 判断错误是否为「内容不是合法 JSON」。
+func IsParseError(err error) bool {
+	var pe *ParseError
+	return errors.As(err, &pe)
+}
+
+// ReadJSON 读取并解析。
+//
+// 文件不存在时返回 fs.ErrNotExist，调用方据此区分"没有"与"坏了"；
+// 内容非法时返回 *ParseError，据此再分出"读不到"与"读坏了"。
+//
+// 读取带退避重试，与 renameWithRetry 同因：Windows 上 Defender / 索引器 /
+// OneDrive 会在文件刚落盘的毫秒级窗口里持有句柄，此时 ReadFile 撞上
+// SHARING_VIOLATION。这条路径上读写并发是常态——一个阶段刚结束，界面就会
+// 回来重新拉一次故事，而编排器正在写下一个阶段的状态。
 func ReadJSON(path string, v any) error {
-	data, err := os.ReadFile(path)
+	data, err := osReadFile(path)
+	for i := 0; err != nil && renameTransient(err) && i < len(renameBackoff); i++ {
+		time.Sleep(renameBackoff[i])
+		data, err = osReadFile(path)
+	}
 	if err != nil {
 		return err
 	}
-	return json.Unmarshal(data, v)
+	if err := json.Unmarshal(data, v); err != nil {
+		return &ParseError{Path: path, Err: err}
+	}
+	return nil
 }
 
 // IsNotExist 判断是否为"文件不存在"。

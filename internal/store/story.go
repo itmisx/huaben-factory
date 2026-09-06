@@ -10,15 +10,16 @@ import (
 	"huaben-factory/internal/model"
 )
 
-// storyLock 为每个故事取一把锁，保证 story.json 的"读—改—写"不丢更新。
-func (s *Store) storyLock(workDir, storyID string) *sync.Mutex {
+// storyLock 为每个故事取一把读写锁，保证 story.json 的"读—改—写"不丢更新，
+// 同时让并发的读不与写撞车（见 LoadStory 的说明）。
+func (s *Store) storyLock(workDir, storyID string) *sync.RWMutex {
 	key := workDir + "\x00" + storyID
 	s.storyMu.Lock()
 	defer s.storyMu.Unlock()
 	if m, ok := s.locks[key]; ok {
 		return m
 	}
-	m := &sync.Mutex{}
+	m := &sync.RWMutex{}
 	s.locks[key] = m
 	return m
 }
@@ -30,12 +31,26 @@ func (s *Store) LoadStory(projectID, storyID string) (*model.Story, error) {
 	if err != nil {
 		return nil, err
 	}
+	// 读也要上锁。此前只有写加锁，而读写并发是常态：一个阶段刚结束、界面
+	// 回来重新拉一次故事的同时，编排器正在写下一个阶段的状态。类 Unix 上
+	// rename 对已打开的句柄无感，读到的必是完整的旧内容或新内容；Windows 上
+	// MoveFileEx 与并发的 ReadFile 会互相撞，于是一次本该无声的重拉变成了报错。
+	lock := s.storyLock(p.WorkDir, storyID)
+	lock.RLock()
+	defer lock.RUnlock()
+
 	var st model.Story
 	if err := ReadJSON(StoryFile(p.WorkDir, storyID), &st); err != nil {
 		if IsNotExist(err) {
 			return nil, model.Errf(model.CodeNotFound, "故事不存在：%s", storyID)
 		}
-		return nil, model.Wrap(err, model.CodeInternal, "story.json 解析失败")
+		// 「读不出来」与「读到了但内容非法」要分开说：前者多半是占用或权限，
+		// 数据本身好好的；后者才是文件真坏了。混成一句「解析失败」会把
+		// 一次瞬时占用报成数据损坏，排查方向直接跑偏。
+		if IsParseError(err) {
+			return nil, model.Wrap(err, model.CodeInternal, "story.json 内容不是合法 JSON")
+		}
+		return nil, model.Wrap(err, model.CodeInternal, "读取 story.json 失败")
 	}
 	if st.Stages == nil {
 		st.Stages = model.NewStages()

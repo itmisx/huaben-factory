@@ -19,14 +19,14 @@ type Store struct {
 	projects map[string]*model.Project // project_id → 已加载的项目（含摘要）
 
 	storyMu sync.Mutex
-	locks   map[string]*sync.Mutex // work_dir+story_id → 锁
+	locks   map[string]*sync.RWMutex // work_dir+story_id → 锁
 }
 
 func New(p Paths) *Store {
 	return &Store{
 		paths:    p,
 		projects: map[string]*model.Project{},
-		locks:    map[string]*sync.Mutex{},
+		locks:    map[string]*sync.RWMutex{},
 	}
 }
 

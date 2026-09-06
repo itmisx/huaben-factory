@@ -190,3 +190,93 @@ func TestWriteAtomic_并发写同一文件(t *testing.T) {
 	wg.Wait()
 	<-done
 }
+
+// 「读不出来」与「读到了但内容非法」必须分得开。
+//
+// 先前二者都从 ReadJSON 原样返回，LoadStory 一律报「story.json 解析失败」。
+// Windows 上一次瞬时的文件占用于是被说成数据损坏——用户看到分镜内容完好，
+// 却收到一条说文件坏了的报错，无从判断该不该重跑。
+func TestReadJSON_区分读失败与解析失败(t *testing.T) {
+	dir := t.TempDir()
+
+	bad := filepath.Join(dir, "bad.json")
+	if err := os.WriteFile(bad, []byte("{不是 JSON"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var v map[string]any
+	err := ReadJSON(bad, &v)
+	if err == nil {
+		t.Fatal("非法内容应当报错")
+	}
+	if !IsParseError(err) {
+		t.Errorf("内容非法应判为 ParseError，实得 %T：%v", err, err)
+	}
+
+	// 不存在：既不是 ParseError，也要能被 IsNotExist 认出来
+	err = ReadJSON(filepath.Join(dir, "nope.json"), &v)
+	if IsParseError(err) {
+		t.Error("文件不存在不该判为 ParseError")
+	}
+	if !IsNotExist(err) {
+		t.Errorf("文件不存在应可被 IsNotExist 认出，实得 %v", err)
+	}
+}
+
+// 读取要对瞬时占用退避重试，与 rename 同因。
+// 用注入的接缝在 macOS 上也能测到——真实故障只在 Windows 发生。
+func TestReadJSON_瞬时占用会重试(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "x.json")
+	if err := WriteJSON(path, map[string]string{"k": "v"}); err != nil {
+		t.Fatal(err)
+	}
+
+	calls := 0
+	real := osReadFile
+	osReadFile = func(p string) ([]byte, error) {
+		calls++
+		if calls <= 2 {
+			return nil, errors.New("被占用")
+		}
+		return real(p)
+	}
+	renameTransient = func(error) bool { return true }
+	t.Cleanup(func() {
+		osReadFile = real
+		renameTransient = isTransientRename
+	})
+
+	var v map[string]string
+	if err := ReadJSON(path, &v); err != nil {
+		t.Fatalf("重试后应当成功，实得 %v", err)
+	}
+	if calls != 3 {
+		t.Errorf("应重试到第 3 次才成功，实际调用 %d 次", calls)
+	}
+	if v["k"] != "v" {
+		t.Errorf("内容错了：%v", v)
+	}
+}
+
+// 不可重试的失败要立刻返回，不能干等满整轮退避。
+func TestReadJSON_不可重试的失败不退避(t *testing.T) {
+	calls := 0
+	real := osReadFile
+	osReadFile = func(string) ([]byte, error) {
+		calls++
+		return nil, errors.New("权限不足")
+	}
+	renameTransient = func(error) bool { return false }
+	t.Cleanup(func() {
+		osReadFile = real
+		renameTransient = isTransientRename
+	})
+
+	var v map[string]string
+	if err := ReadJSON("whatever", &v); err == nil {
+		t.Fatal("期望报错")
+	}
+	if calls != 1 {
+		t.Errorf("不可重试的失败应只调用 1 次，实际 %d 次", calls)
+	}
+}
