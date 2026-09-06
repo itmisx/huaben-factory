@@ -52,6 +52,12 @@ var catalog = []VoiceInfo{
 	{"zh_female_qiaopinv_uranus_bigtts", "俏皮女声", "女", "青年", []string{"俏皮", "活泼", "灵动"}, false},
 
 	// ── 中年 / 长者 ──
+	// 擎苍的 narrator 位刻意留 false。它在官方目录里归「角色扮演」，我们也只拿它
+	// 当角色音色用：旁白另有 5 个候选、且由配置直接指定，不从这里挑。
+	// 标 true 反而会害了它——score 里 h.Narrat == v.Narrat 给 4 分，而角色匹配时
+	// Hint.Narrat 恒为 false，标 true 就白丢 4 分，「老年男性」这一格又会被
+	// 中年的渊博小叔顶掉（13 : 11）。
+	{"zh_male_qingcang_uranus_bigtts", "擎苍", "男", "老年", []string{"苍劲", "浑厚", "沧桑"}, false},
 	{"zh_male_yuanboxiaoshu_uranus_bigtts", "渊博小叔", "男", "中年", []string{"渊博", "沉稳", "耐心"}, false},
 	{"zh_male_gaolengchenwen_uranus_bigtts", "高冷沉稳", "男", "中年", []string{"沉稳", "冷静", "威严"}, false},
 	{"zh_female_wenroumama_uranus_bigtts", "温柔妈妈", "女", "中年", []string{"温柔", "耐心", "亲切"}, false},
