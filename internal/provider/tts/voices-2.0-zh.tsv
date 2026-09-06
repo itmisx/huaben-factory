@@ -1,0 +1,289 @@
+# 豆包语音合成模型 2.0 —— 中文音色参考表
+#
+# 来源：https://docs.volcengine.com/docs/6561/1257544?lang=zh
+# 抓取：2026-09-06（该页是 SPA，须渲染后才有内容）
+# 范围：官方 2.0 表共 444 条，此处为其中含中文能力的 275 条；纯外语 169 条已排除
+#
+# 这只是**参考**，不是 catalog.go 的来源。catalog.go 需要 gender/age/traits，
+# 而本表只有场景与名称——age 与 traits 得靠人工判定，或改走 ListSpeakers
+# 接口（它直接返回结构化的 Gender/Age，但需要 IAM 的 AK/SK）。
+#
+# 「指令遵循」为空的是 ICL_uranus_*_tob 那一类，我们从未实调过，
+# 收录前应先试听一句确认可用。
+#
+场景	性别	名称	voice_type	指令遵循	标签
+客服场景	女	乖巧可儿 2.0	ICL_uranus_zh_female_guaiqiaokeer_tob		
+客服场景	女	客服婉君 2.0	ICL_uranus_zh_female_kefuwanjun_tob		
+客服场景	女	开心小鸿 2.0	ICL_uranus_zh_female_kaixinxiaohong_tob		
+客服场景	女	开朗婷婷 2.0	ICL_uranus_zh_female_kailangtingting_tob		
+客服场景	女	暖心茜茜 2.0	ICL_uranus_zh_female_nuanxinqianqian_tob		
+客服场景	女	暖阳女声 2.0	zh_female_kefunvsheng_uranus_bigtts	有	
+客服场景	女	清晰小雪 2.0	ICL_uranus_zh_female_qingxixiaoxue_tob		
+客服场景	女	清甜桃桃 2.0	ICL_uranus_zh_female_qingtiantaotao_tob		
+客服场景	女	清甜莓莓 2.0	ICL_uranus_zh_female_qingtianmeimei_tob		
+客服场景	女	温婉珊珊 2.0	ICL_uranus_zh_female_wenwanshanshan_tob		
+客服场景	女	灵动欣欣 2.0	ICL_uranus_zh_female_lingdongxinxin_tob		
+客服场景	女	热情艾娜 2.0	ICL_uranus_zh_female_reqingaina_tob		
+客服场景	女	理性圆子 2.0	ICL_uranus_zh_female_lixingyuanzi_tob		
+客服场景	女	甜美小橘 2.0	ICL_uranus_zh_female_tianmeixiaoju_tob		
+客服场景	女	甜美小雨 2.0	ICL_uranus_zh_female_tianmeixiaoyu_tob		
+客服场景	女	秀丽倩倩 2.0	ICL_uranus_zh_female_xiuliqianqian_tob		
+客服场景	女	营销小楠 2.0	ICL_uranus_zh_female_yingxiaokefu_v2_tob		
+客服场景	女	软萌团子 2.0	ICL_uranus_zh_female_ruanmengtuanzi_tob		
+客服场景	女	软萌糖糖 2.0	ICL_uranus_zh_female_ruanmengtangtang_tob		
+客服场景	女	轻盈朵朵 2.0	ICL_uranus_zh_female_qingyingduoduo_tob		
+客服场景	男	亲切小卓 2.0	ICL_uranus_zh_male_qinqiexiaozhuo_tob		
+客服场景	男	沉稳明仔 2.0	ICL_uranus_zh_male_chenwenmingzai_tob		
+客服场景	男	清新沐沐 2.0	ICL_uranus_zh_male_qingxinmumu_tob		
+客服场景	男	清新波波 2.0	ICL_uranus_zh_male_qingxinbobo_tob		
+客服场景	男	爽朗小阳 2.0	ICL_uranus_zh_male_shuanglangxiaoyang_tob		
+客服场景	男	阳光洋洋 2.0	ICL_uranus_zh_male_yangguangyangyang_tob		
+教育场景	女	Tina老师 2.0	zh_female_yingyujiaoxue_uranus_bigtts	有	
+有声阅读	女	儿童绘本 2.0	zh_female_xiaoxue_uranus_bigtts	有	
+有声阅读	女	少儿故事 2.0	zh_female_shaoergushi_uranus_bigtts	有	
+有声阅读	男	儒雅公子 2.0	ICL_uranus_zh_male_ruyagongzi_tob		
+有声阅读	男	内敛才俊 2.0	ICL_uranus_zh_male_neiliancaijun_tob		
+有声阅读	男	悬疑解说 2.0	zh_male_xuanyijieshuo_uranus_bigtts	有	抖音同款,豆包同款,剪映同款
+有声阅读	男	温暖少年 2.0	ICL_uranus_zh_male_wennuanshaonian_tob		
+有声阅读	男	霸气青叔 2.0	zh_male_baqiqingshu_uranus_bigtts	有	番茄小说同款,豆包同款,剪映同款
+视频配音	女	佩奇猪 2.0	zh_female_peiqi_uranus_bigtts	有	抖音同款,豆包同款,剪映同款
+视频配音	女	倾心少女 2.0	ICL_uranus_zh_female_qingxinshaonv_tob		
+视频配音	女	和蔼奶奶 2.0	ICL_uranus_zh_female_heainainai_tob		
+视频配音	女	流畅女声 2.0	zh_female_liuchangnv_uranus_bigtts	有	
+视频配音	女	邻居阿姨 2.0	ICL_uranus_zh_female_linjuayi_tob		
+视频配音	女	鸡汤女 2.0	zh_female_jitangnv_uranus_bigtts	有	
+视频配音	女	黑猫侦探社咪仔 2.0	zh_female_mizai_uranus_bigtts	有	
+视频配音	男	儒雅逸辰 2.0	zh_male_ruyayichen_uranus_bigtts	有	
+视频配音	男	咆哮小哥 2.0	ICL_uranus_zh_male_paoxiaoxiaoge_tob		
+视频配音	男	大壹 2.0	zh_male_dayi_uranus_bigtts	有	
+视频配音	男	猴哥 2.0	zh_male_sunwukong_uranus_bigtts	有	
+视频配音	男	醇厚低音 2.0	ICL_uranus_zh_male_chunhoudiyin_tob		
+角色扮演	女	假小子 2.0	ICL_uranus_zh_female_jiaxiaozi_tob		豆包同款,猫箱同款
+角色扮演	女	傲娇女友 2.0	ICL_uranus_zh_female_aojiaonvyou_tob		豆包同款,猫箱同款
+角色扮演	女	傲慢娇声 2.0	ICL_uranus_zh_female_aomanjiaosheng_tob		猫箱同款
+角色扮演	女	古风少御 2.0	zh_female_gufengshaoyu_uranus_bigtts	有	
+角色扮演	女	可爱女生 2.0	ICL_uranus_zh_female_keainvsheng_tob		猫箱同款
+角色扮演	女	女雷神 2.0	zh_female_nvleishen_uranus_bigtts	有	剪映同款,豆包同款
+角色扮演	女	妩媚可人 2.0	ICL_uranus_zh_female_wumeikeren_tob		
+角色扮演	女	妩媚御姐 2.0	ICL_uranus_zh_female_wumeiyujie_tob		豆包同款
+角色扮演	女	娇弱萝莉 2.0	ICL_uranus_zh_female_jiaoruoluoli_tob		猫箱同款
+角色扮演	女	娇憨女王 2.0	ICL_uranus_zh_female_jiaohannvwang_tob		猫箱同款
+角色扮演	女	性感御姐 2.0	ICL_uranus_zh_female_xingganyujie_tob		豆包同款,猫箱同款
+角色扮演	女	性感魅惑 2.0	ICL_uranus_zh_female_xingganmeihuo_tob		
+角色扮演	女	感冒电音姐姐 2.0	zh_female_ganmaodianyin_uranus_bigtts	有	抖音同款,剪映同款
+角色扮演	女	成熟姐姐 2.0	ICL_uranus_zh_female_chengshujiejie_tob		豆包同款,猫箱同款
+角色扮演	女	成熟温柔 2.0	ICL_uranus_zh_female_chengshuwenrou_tob		猫箱同款
+角色扮演	女	撒娇学妹 2.0	zh_female_sajiaoxuemei_uranus_bigtts	有	
+角色扮演	女	春日部姐姐 2.0	zh_female_chunribu_uranus_bigtts	有	抖音同款,豆包同款,剪映同款
+角色扮演	女	暖心学姐 2.0	ICL_uranus_zh_female_nuanxinxuejie_tob		猫箱同款
+角色扮演	女	林潇 2.0	zh_female_linxiao_uranus_bigtts	有	抖音同款,豆包同款,剪映同款
+角色扮演	女	柔骨魂师 2.0	ICL_uranus_zh_female_rouguhunshi_tob		猫箱同款
+角色扮演	女	樱桃丸子 2.0	zh_female_yingtaowanzi_uranus_bigtts	有	抖音同款,豆包同款,剪映同款
+角色扮演	女	武则天 2.0	zh_female_wuzetian_uranus_bigtts	有	剪映同款
+角色扮演	女	活泼刁蛮 2.0	ICL_uranus_zh_female_huopodiaoman_tob		猫箱同款
+角色扮演	女	活泼女孩 2.0	ICL_uranus_zh_female_huoponvhai_tob		
+角色扮演	女	清冷高雅 2.0	ICL_uranus_zh_female_qinglenggaoya_tob		猫箱同款
+角色扮演	女	玲玲姐姐 2.0	zh_female_lingling_uranus_bigtts	有	抖音同款,豆包同款,剪映同款
+角色扮演	女	甜美娇俏 2.0	ICL_uranus_zh_female_tianmeijiaoqiao_tob		猫箱同款
+角色扮演	女	甜美活泼 2.0	ICL_uranus_zh_female_tianmeihuopo_tob		猫箱同款
+角色扮演	女	病娇姐姐 2.0	ICL_uranus_zh_female_bingjiaojiejie_tob		豆包同款,猫箱同款
+角色扮演	女	病娇萌妹 2.0	ICL_uranus_zh_female_bingjiaomengmei_tob		猫箱同款
+角色扮演	女	病弱少女 2.0	ICL_uranus_zh_female_bingruoshaonv_tob		
+角色扮演	女	直率英子 2.0	zh_female_zhishuaiyingzi_uranus_bigtts	有	抖音同款,豆包同款,剪映同款
+角色扮演	女	知性灿灿 2.0	zh_female_cancan_uranus_bigtts	有	
+角色扮演	女	精灵向导 2.0	ICL_uranus_zh_female_jinglingxiangdao_tob		豆包同款
+角色扮演	女	纯真少女 2.0	ICL_uranus_zh_female_chunzhenshaonv_tob		豆包同款
+角色扮演	女	调皮公主 2.0	ICL_uranus_zh_female_tiaopigongzhu_tob		猫箱同款
+角色扮演	女	贴心女友 2.0	ICL_uranus_zh_female_tiexinnvyou_tob		豆包同款,猫箱同款
+角色扮演	女	邪魅女王 2.0	ICL_uranus_zh_female_xiemeinvwang_tob		
+角色扮演	女	邪魅御姐 2.0	ICL_uranus_zh_female_xiemeiyujie_tob		
+角色扮演	女	顾姐 2.0	zh_female_gujie_uranus_bigtts	有	抖音同款,剪映同款
+角色扮演	男	不羁青年 2.0	ICL_uranus_zh_male_bujiqingnian_tob		
+角色扮演	男	中二青年 2.0	ICL_uranus_zh_male_zhongerqingnian_tob		
+角色扮演	男	亲切青年 2.0	ICL_uranus_zh_male_qinqieqingnian_tob		
+角色扮演	男	仗剑侠客 2.0	ICL_uranus_zh_male_zhangjianxiake_tob		
+角色扮演	男	仗剑君子 2.0	ICL_uranus_zh_male_zhangjianjunzi_tob		
+角色扮演	男	优柔公子 2.0	ICL_uranus_zh_male_yourougongzi_tob		豆包同款,猫箱同款
+角色扮演	男	优柔帮主 2.0	ICL_uranus_zh_male_youroubangzhu_tob		猫箱同款
+角色扮演	男	低沉缱绻 2.0	ICL_uranus_zh_male_dichenqianquan_tob		猫箱同款
+角色扮演	男	低音沉郁 2.0	ICL_uranus_zh_male_diyinchenyu_tob		
+角色扮演	男	俊逸公子 2.0	ICL_uranus_zh_male_junyigongzi_tob		
+角色扮演	男	傲娇公子 2.0	ICL_uranus_zh_male_aojiaogongzi_tob		
+角色扮演	男	傲娇精英 2.0	ICL_uranus_zh_male_aojiaojingying_tob		
+角色扮演	男	傲慢少爷 2.0	ICL_uranus_zh_male_aomanshaoye_tob		豆包同款,猫箱同款
+角色扮演	男	傲慢青年 2.0	ICL_uranus_zh_male_aomanqingnian_tob		
+角色扮演	男	傲气凌人 2.0	ICL_uranus_zh_male_aoqilingren_tob		猫箱同款
+角色扮演	男	儒雅君子 2.0	ICL_uranus_zh_male_ruyajunzi_tob		
+角色扮演	男	儒雅总裁 2.0	ICL_uranus_zh_male_ruyazongcai_tob		
+角色扮演	男	儒雅才俊 2.0	ICL_uranus_zh_male_ruyacaijun_tob		猫箱同款
+角色扮演	男	元气少年 2.0	ICL_uranus_zh_male_yuanqishaonian_tob		
+角色扮演	男	冷傲总裁 2.0	ICL_uranus_zh_male_lengaozongcai_tob		
+角色扮演	男	冷峻上司 2.0	ICL_uranus_zh_male_lengjunshangsi_tob		豆包同款,猫箱同款
+角色扮演	男	冷峻高智 2.0	ICL_uranus_zh_male_lengjungaozhi_tob		
+角色扮演	男	冷淡疏离 2.0	ICL_uranus_zh_male_lengdanshuli_tob		猫箱同款
+角色扮演	男	冷漠兄长 2.0	ICL_uranus_zh_male_lengmoxiongzhang_tob		
+角色扮演	男	冷漠男友 2.0	ICL_uranus_zh_male_lengmonanyou_tob		
+角色扮演	男	冷脸兄长 2.0	ICL_uranus_zh_male_lenglianxiongzhang_tob		
+角色扮演	男	冷脸学霸 2.0	ICL_uranus_zh_male_lenglianxueba_tob		
+角色扮演	男	凌云青年 2.0	ICL_uranus_zh_male_lingyunqingnian_tob		
+角色扮演	男	唐僧 2.0	zh_male_tangseng_uranus_bigtts	有	抖音同款,豆包同款
+角色扮演	男	嚣张小哥 2.0	ICL_uranus_zh_male_xiaozhangxiaoge_tob		
+角色扮演	男	四郎 2.0	zh_male_silang_uranus_bigtts	有	抖音同款,豆包同款,剪映同款
+角色扮演	男	固执病娇 2.0	ICL_uranus_zh_male_guzhibingjiao_tob		猫箱同款
+角色扮演	男	天才同桌 2.0	ICL_uranus_zh_male_tiancaitongzhuo_tob		
+角色扮演	男	奶气小生 2.0	ICL_uranus_zh_male_naiqixiaosheng_tob		豆包同款
+角色扮演	男	孤傲公子 2.0	ICL_uranus_zh_male_guaogongzi_tob		豆包同款
+角色扮演	男	孤高公子 2.0	ICL_uranus_zh_male_gugaogongzi_tob		
+角色扮演	男	学霸同桌 2.0	ICL_uranus_zh_male_xuebatongzhuo_tob		
+角色扮演	男	学霸男同桌 2.0	ICL_uranus_zh_male_xuebanantongzhuo_tob		豆包同款,猫箱同款
+角色扮演	男	孱弱少爷 2.0	ICL_uranus_zh_male_chanruoshaoye_tob		
+角色扮演	男	寡言小哥 2.0	ICL_uranus_zh_male_guayanxiaoge_tob		猫箱同款
+角色扮演	男	小侯爷 2.0	ICL_uranus_zh_male_xiaohouye_tob		
+角色扮演	男	少年将军 2.0	ICL_uranus_zh_male_shaonianjiangjun_tob		豆包同款,猫箱同款
+角色扮演	男	干净少年 2.0	ICL_uranus_zh_male_ganjingshaonian_tob		
+角色扮演	男	幽默叔叔 2.0	ICL_uranus_zh_male_youmoshushu_tob		豆包同款,猫箱同款
+角色扮演	男	幽默大爷 2.0	ICL_uranus_zh_male_youmodaye_tob		豆包同款,猫箱同款
+角色扮演	男	庄周 2.0	zh_male_zhuangzhou_uranus_bigtts	有	抖音同款,剪映同款
+角色扮演	男	开朗青年 2.0	ICL_uranus_zh_male_kailangqingnian_tob		
+角色扮演	男	意气少年 2.0	ICL_uranus_zh_male_yiqishaonian_tob		
+角色扮演	男	憨厚敦实 2.0	ICL_uranus_zh_male_hanhoudunshi_tob		猫箱同款
+角色扮演	男	懒音绵宝 2.0	zh_male_lanyinmianbao_uranus_bigtts	有	
+角色扮演	男	懵懂青年 2.0	ICL_uranus_zh_male_mengdongqingnian_tob		
+角色扮演	男	成熟总裁 2.0	ICL_uranus_zh_male_chengshuzongcai_tob		
+角色扮演	男	撒娇男友 2.0	ICL_uranus_zh_male_sajiaonanyou_tob		
+角色扮演	男	撒娇男生 2.0	ICL_uranus_zh_male_sajiaonansheng_tob		
+角色扮演	男	撒娇粘人 2.0	ICL_uranus_zh_male_sajiaonianren_tob		猫箱同款
+角色扮演	男	擎苍 2.0	zh_male_qingcang_uranus_bigtts	有	番茄小说同款,豆包同款,抖音同款,剪映同款
+角色扮演	男	斯文青年 2.0	ICL_uranus_zh_male_siwenqingnian_tob		
+角色扮演	男	机甲智能 2.0	ICL_uranus_zh_male_jijiazhineng_tob		
+角色扮演	男	枕边低语 2.0	ICL_uranus_zh_male_zhenbiandiyu_tob		抖音同款
+角色扮演	男	正直青年 2.0	ICL_uranus_zh_male_zhengzhiqingnian_tob		猫箱同款
+角色扮演	男	沉稳优雅 2.0	ICL_uranus_zh_male_chenwenyouya_tob		猫箱同款
+角色扮演	男	油腻大叔 2.0	ICL_uranus_zh_male_younidashu_tob		
+角色扮演	男	洒脱青年 2.0	ICL_uranus_zh_male_satuoqingnian_tob		
+角色扮演	男	活力青年 2.0	ICL_uranus_zh_male_huoliqingnian_tob		
+角色扮演	男	活泼男友 2.0	ICL_uranus_zh_male_huoponanyou_tob		
+角色扮演	男	深沉总裁 2.0	ICL_uranus_zh_male_shenchenzongcai_tob		
+角色扮演	男	清冷矜贵 2.0	ICL_uranus_zh_male_qinglengjingui_tob		猫箱同款
+角色扮演	男	清朗温润 2.0	ICL_uranus_zh_male_qinglangwenrun_tob		猫箱同款
+角色扮演	男	清爽少年 2.0	ICL_uranus_zh_male_qingshuangshaonian_tob		
+角色扮演	男	清逸苏感 2.0	ICL_uranus_zh_male_qingyisugan_tob		猫箱同款
+角色扮演	男	温柔内敛 2.0	ICL_uranus_zh_male_wenrouneilian_tob		猫箱同款
+角色扮演	男	温柔学长 2.0	ICL_uranus_zh_male_wenrouxuezhang_tob		
+角色扮演	男	温柔男友 2.0	ICL_uranus_zh_male_wenrounanyou_tob		
+角色扮演	男	温柔男同桌 2.0	ICL_uranus_zh_male_wenrounantongzhuo_tob		豆包同款,猫箱同款
+角色扮演	男	温润学者 2.0	ICL_uranus_zh_male_wenrunxuezhe_tob		
+角色扮演	男	温顺少年 2.0	ICL_uranus_zh_male_wenshunshaonian_tob		
+角色扮演	男	潇洒随性 2.0	ICL_uranus_zh_male_xiaosasuixing_tob		猫箱同款
+角色扮演	男	热血少年 2.0	ICL_uranus_zh_male_rexueshaonian_tob		
+角色扮演	男	熊二 2.0	zh_male_xionger_uranus_bigtts	有	抖音同款,豆包同款,剪映同款
+角色扮演	男	爽朗少年 2.0	ICL_uranus_zh_male_shuanglangshaonian_tob		
+角色扮演	男	猪八戒 2.0	zh_male_zhubajie_uranus_bigtts	有	豆包同款,剪映同款
+角色扮演	男	甜系男友 2.0	ICL_uranus_zh_male_tianxinanyou_tob		
+角色扮演	男	病娇哥哥 2.0	ICL_uranus_zh_male_bingjiaogege_tob		豆包同款,猫箱同款
+角色扮演	男	病娇少年 2.0	ICL_uranus_zh_male_bingjiaoshaonian_tob		
+角色扮演	男	病娇弟弟 2.0	ICL_uranus_zh_male_bingjiaodidi_tob		豆包同款,猫箱同款
+角色扮演	男	病娇男友 2.0	ICL_uranus_zh_male_bingjiaonanyou_tob		
+角色扮演	男	病娇白莲 2.0	ICL_uranus_zh_male_bingjiaobailian_tob		猫箱同款
+角色扮演	男	病弱公子 2.0	ICL_uranus_zh_male_bingruogongzi_tob		豆包同款
+角色扮演	男	病弱少年 2.0	ICL_uranus_zh_male_bingruoshaonian_tob		
+角色扮演	男	直率青年 2.0	ICL_uranus_zh_male_zhishuaiqingnian_tob		
+角色扮演	男	磁性男嗓 2.0	ICL_uranus_zh_male_cixingnansang_tob		
+角色扮演	男	神秘法师 2.0	ICL_uranus_zh_male_shenmifashi_tob		豆包同款,猫箱同款
+角色扮演	男	粘人男友 2.0	ICL_uranus_zh_male_nianrennanyou_tob		
+角色扮演	男	精英青年 2.0	ICL_uranus_zh_male_jingyingqingnian_tob		
+角色扮演	男	纯真学弟 2.0	ICL_uranus_zh_male_chunzhenxuedi_tob		豆包同款,猫箱同款
+角色扮演	男	绿茶小哥 2.0	ICL_uranus_zh_male_lvchaxiaoge_tob		猫箱同款
+角色扮演	男	翩翩公子 2.0	ICL_uranus_zh_male_pianpiangongzi_tob		
+角色扮演	男	胡子叔叔 2.0	ICL_uranus_zh_male_huzishushu_tob		
+角色扮演	男	腹黑公子 2.0	ICL_uranus_zh_male_fuheigongzi_tob		猫箱同款
+角色扮演	男	自信青年 2.0	ICL_uranus_zh_male_zixinqingnian_tob		
+角色扮演	男	自负青年 2.0	ICL_uranus_zh_male_zifuqingnian_tob		
+角色扮演	男	蓝银草魂师 2.0	ICL_uranus_zh_male_lanyincaohunshi_tob		猫箱同款
+角色扮演	男	诡异神秘 2.0	ICL_uranus_zh_male_guiyishenmi_tob		猫箱同款
+角色扮演	男	贴心男友 2.0	ICL_uranus_zh_male_tiexinnanyou_tob		豆包同款,猫箱同款
+角色扮演	男	醋精男友 2.0	ICL_uranus_zh_male_cujingnanyou_tob		
+角色扮演	男	醋精男生 2.0	ICL_uranus_zh_male_cujingnansheng_tob		
+角色扮演	男	闷油瓶小哥 2.0	ICL_uranus_zh_male_menyoupingxiaoge_tob		豆包同款
+角色扮演	男	霸道少爷 2.0	ICL_uranus_zh_male_badaoshaoye_tob		
+角色扮演	男	霸道总裁 2.0	ICL_uranus_zh_male_badaozongcai_tob		
+角色扮演	男	青涩小生 2.0	ICL_uranus_zh_male_qingsexiaosheng_tob		猫箱同款
+角色扮演	男	青涩青年 2.0	ICL_uranus_zh_male_qingseqingnian_tob		
+角色扮演	男	风发少年 2.0	ICL_uranus_zh_male_fengfashaonian_tob		
+角色扮演	男	高冷总裁 2.0	ICL_uranus_zh_male_gaolengzongcai_tob		
+角色扮演	男	鲁班七号 2.0	zh_male_lubanqihao_uranus_bigtts	有	抖音同款,豆包同款,剪映同款
+角色扮演	男	黯刃秦主 2.0	ICL_uranus_zh_male_anrenqinzhu_tob		豆包同款
+通用场景	女	TVB女声 2.0	zh_female_tvbnv_uranus_bigtts	有	
+通用场景	女	Vivi 2.0	zh_female_vv_uranus_bigtts	有	
+通用场景	女	亲切女声 2.0	zh_female_qinqienv_uranus_bigtts	有	豆包同款
+通用场景	女	俏皮女声 2.0	zh_female_qiaopinv_uranus_bigtts	有	
+通用场景	女	元气甜妹 2.0	ICL_uranus_zh_female_yuanqitianmei_tob		
+通用场景	女	初恋女友 2.0	ICL_uranus_zh_female_chuliannvyou_tob		
+通用场景	女	娇喘女声 2.0	zh_female_jiaochuannv_uranus_bigtts	有	抖音同款,剪映同款
+通用场景	女	婆婆 2.0	zh_female_popo_uranus_bigtts	有	抖音同款,豆包同款,剪映同款
+通用场景	女	小何 2.0	zh_female_xiaohe_uranus_bigtts	有	
+通用场景	女	开朗姐姐 2.0	zh_female_kailangjiejie_uranus_bigtts	有	
+通用场景	女	心灵鸡汤 2.0	zh_female_xinlingjitang_uranus_bigtts	有	
+通用场景	女	文静毛毛 2.0	zh_female_wenjingmaomao_uranus_bigtts	有	豆包同款
+通用场景	女	柔美女友 2.0	zh_female_roumeinvyou_uranus_bigtts	有	
+通用场景	女	清新女声 2.0	zh_female_qingxinnvsheng_uranus_bigtts	有	
+通用场景	女	清澈梓梓 2.0	zh_female_qingchezizi_uranus_bigtts	有	
+通用场景	女	温柔女神 2.0	ICL_uranus_zh_female_wenrounvshen_tob		豆包同款
+通用场景	女	温柔妈妈 2.0	zh_female_wenroumama_uranus_bigtts	有	
+通用场景	女	温柔小雅 2.0	zh_female_wenrouxiaoya_uranus_bigtts	有	
+通用场景	女	温柔文雅 2.0	ICL_uranus_zh_female_wenrouwenya_tob		猫箱同款
+通用场景	女	温柔淑女 2.0	zh_female_wenroushunv_uranus_bigtts	有	番茄小说同款,豆包同款,剪映同款
+通用场景	女	温柔白月光 2.0	ICL_uranus_zh_female_wenroubaiyueguang_tob		
+通用场景	女	爽快思思 2.0	zh_female_shuangkuaisisi_uranus_bigtts	有	
+通用场景	女	甜美小源 2.0	zh_female_tianmeixiaoyuan_uranus_bigtts	有	
+通用场景	女	甜美悦悦 2.0	zh_female_tianmeiyueyue_uranus_bigtts	有	
+通用场景	女	甜美桃子 2.0	zh_female_tianmeitaozi_uranus_bigtts	有	
+通用场景	女	知心姐姐 2.0	ICL_uranus_zh_female_zhixinjiejie_tob		
+通用场景	女	知性女声 2.0	zh_female_zhixingnv_uranus_bigtts	有	
+通用场景	女	知性温婉 2.0	ICL_uranus_zh_female_zhixingwenwan_tob		猫箱同款
+通用场景	女	纯澈女生 2.0	ICL_uranus_zh_female_chunchenvsheng_tob		
+通用场景	女	萌丫头 2.0	zh_female_mengyatou_uranus_bigtts	有	
+通用场景	女	谄媚女声 2.0	zh_female_chanmeinv_uranus_bigtts	有	抖音同款,剪映同款
+通用场景	女	贴心女声 2.0	zh_female_tiexinnvsheng_uranus_bigtts	有	
+通用场景	女	贴心妹妹 2.0	ICL_uranus_zh_female_tiexinmeimei_tob		
+通用场景	女	贴心闺蜜 2.0	ICL_uranus_zh_female_tiexinguimi_tob		
+通用场景	女	邻家女孩 2.0	zh_female_linjianvhai_uranus_bigtts	有	
+通用场景	女	高冷御姐 2.0	zh_female_gaolengyujie_uranus_bigtts	有	
+通用场景	女	魅力女友 2.0	zh_female_meilinvyou_uranus_bigtts	有	
+通用场景	女	魅力苏菲 2.0	zh_female_sophie_uranus_bigtts	有	
+通用场景	女	鸡汤妹妹 2.0	zh_female_jitangmei_uranus_bigtts	有	抖音同款,豆包同款
+通用场景	男	东方浩然 2.0	zh_male_dongfanghaoran_uranus_bigtts	有	
+通用场景	男	云舟 2.0	zh_male_m191_uranus_bigtts	有	
+通用场景	男	亮嗓萌仔 2.0	zh_male_liangsangmengzai_uranus_bigtts	有	
+通用场景	男	傲娇霸总 2.0	zh_male_aojiaobazong_uranus_bigtts	有	
+通用场景	男	儒雅青年 2.0	zh_male_ruyaqingnian_uranus_bigtts	有	番茄小说同款,豆包同款,剪映同款
+通用场景	男	冷酷哥哥 2.0	ICL_uranus_zh_male_lengkugege_tob		豆包同款
+通用场景	男	刘飞 2.0	zh_male_liufei_uranus_bigtts	有	
+通用场景	男	反卷青年 2.0	zh_male_fanjuanqingnian_uranus_bigtts	有	
+通用场景	男	天才童声 2.0	zh_male_tiancaitongsheng_uranus_bigtts	有	
+通用场景	男	奶气萌娃 2.0	zh_male_naiqimengwa_uranus_bigtts	有	剪映同款,豆包同款
+通用场景	男	小天 2.0	zh_male_taocheng_uranus_bigtts	有	
+通用场景	男	少年梓辛 2.0	zh_male_shaonianzixin_uranus_bigtts	有	
+通用场景	男	广告解说 2.0	zh_male_guanggaojieshuo_uranus_bigtts	有	剪映同款
+通用场景	男	开朗学长 2.0	zh_male_kailangxuezhang_uranus_bigtts	有	豆包同款
+通用场景	男	开朗弟弟 2.0	zh_male_kailangdidi_uranus_bigtts	有	抖音同款,剪映同款
+通用场景	男	开朗轻快 2.0	ICL_uranus_zh_male_kailangqingkuai_tob		猫箱同款
+通用场景	男	快乐小东 2.0	zh_male_kuailexiaodong_uranus_bigtts	有	豆包同款
+通用场景	男	悠悠君子 2.0	zh_male_youyoujunzi_uranus_bigtts	有	豆包同款
+通用场景	男	暖心体贴 2.0	ICL_uranus_zh_male_nuanxintitie_tob		猫箱同款
+通用场景	男	机灵小伙 2.0	ICL_uranus_zh_male_jilingxiaohuo_tob		
+通用场景	男	活力小哥 2.0	zh_male_huolixiaoge_uranus_bigtts	有	
+通用场景	男	活泼爽朗 2.0	ICL_uranus_zh_male_huoposhuanglang_tob		猫箱同款
+通用场景	男	深夜播客 2.0	zh_male_shenyeboke_uranus_bigtts	有	
+通用场景	男	清爽男大 2.0	zh_male_qingshuangnanda_uranus_bigtts	有	豆包同款
+通用场景	男	渊博小叔 2.0	zh_male_yuanboxiaoshu_uranus_bigtts	有	
+通用场景	男	温暖阿虎 2.0	zh_male_wennuanahu_uranus_bigtts	有	
+通用场景	男	温柔小哥 2.0	zh_male_wenrouxiaoge_uranus_bigtts	有	
+通用场景	男	炀炀 2.0	ICL_uranus_zh_male_yangyang_tob		
+通用场景	男	率真小伙 2.0	ICL_uranus_zh_male_shuaizhenxiaohuo_tob		猫箱同款
+通用场景	男	磁性解说男声 2.0	zh_male_cixingjieshuonan_uranus_bigtts	有	抖音同款,剪映同款
+通用场景	男	解说小明 2.0	zh_male_jieshuoxiaoming_uranus_bigtts	有	
+通用场景	男	译制片男 2.0	zh_male_yizhipiannan_uranus_bigtts	有	
+通用场景	男	邻家男孩 2.0	zh_male_linjiananhai_uranus_bigtts	有	
+通用场景	男	阳光青年 2.0	zh_male_yangguangqingnian_uranus_bigtts	有	
+通用场景	男	高冷沉稳 2.0	zh_male_gaolengchenwen_uranus_bigtts	有	猫箱同款
