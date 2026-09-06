@@ -34,31 +34,32 @@ func TestPick_擎苍不越位(t *testing.T) {
 	}
 }
 
-// 记录一个已知缺陷：气质相近但用词不同的候选会同分，最终由散列裁决。
+// 近义气质必须分得出高下，不能靠散列裁决。
 //
-// 「沉稳」对上儒雅青年的「沉静」只按单字重合记 1 分，与活力小哥的
-// 「活力」对「耐力」同样是 1 分——两者语义天差地别，得分却一样；而年龄
-// 错一档的渊博小叔反因「沉稳」整词命中排到并列第一。
+// 这条曾是「已知缺陷」记录：「男/青年/沉稳 警觉 耐力」下最高分 16 分并列 3 个
+// （含年龄差一档的渊博小叔），选谁全看散列。原因是整词落空后退化成单字重合，
+// 「活力」对「耐力」与「沉静」对「沉稳」同记 1 分。
 //
-// 这条测试不主张某个答案正确，只把「确实存在多方同分」这个事实钉住：
-// 将来改成由模型选音色后，它应当失败——那时才说明分数不再是唯一依据。
-func TestPick_近义气质会同分_已知缺陷(t *testing.T) {
-	h := Hint{Gender: "男", Age: "青年", Persona: "沉稳 警觉 耐力"}
-	used := map[string]bool{}
-	top, tied := -1, 0
-	for _, v := range catalog {
-		if used[v.ID] {
-			continue
+// 换成显式近义词表、并对差两档的年龄真扣分之后，同一输入下最高分 19 分、
+// 唯一。断言唯一性而不是断言「选中谁」——前者是设计意图，后者仍可能是巧合。
+func TestPick_近义气质分得出高下(t *testing.T) {
+	for _, h := range []Hint{
+		{Gender: "男", Age: "青年", Persona: "沉稳 警觉 耐力"},
+		{Gender: "女", Age: "儿童", Persona: "活泼 好奇 稚嫩"},
+		{Gender: "男", Age: "儿童", Persona: "活泼 好奇 爱提问"},
+	} {
+		top, tied := -100, 0
+		for _, v := range catalog {
+			switch sc := score(v, h); {
+			case sc > top:
+				top, tied = sc, 1
+			case sc == top:
+				tied++
+			}
 		}
-		switch s := score(v, h); {
-		case s > top:
-			top, tied = s, 1
-		case s == top:
-			tied++
+		if tied != 1 {
+			t.Errorf("%s/%s/%s：最高分 %d 有 %d 个并列，仍要靠散列裁决",
+				h.Gender, h.Age, h.Persona, top, tied)
 		}
 	}
-	if tied < 2 {
-		t.Errorf("预期存在并列第一（当前实现的已知缺陷），实得 %d 个", tied)
-	}
-	t.Logf("最高分 %d，并列 %d 个", top, tied)
 }
