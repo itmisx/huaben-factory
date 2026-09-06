@@ -408,14 +408,7 @@ type rawStoryboard struct {
 // parseAndValidate 做三层校验：JSON 结构、业务规则、一致性。
 // 规则校验必须在这里做而不是靠提示词——模型不保证遵守。
 func parseAndValidate(raw string, in Input) (*model.Storyboard, error) {
-	raw = strings.TrimSpace(raw)
-	// 有些模型会用 ```json 包裹
-	if i := strings.Index(raw, "{"); i > 0 {
-		raw = raw[i:]
-	}
-	if j := strings.LastIndex(raw, "}"); j >= 0 && j < len(raw)-1 {
-		raw = raw[:j+1]
-	}
+	raw = trimToJSON(raw)
 
 	var r rawStoryboard
 	if err := json.Unmarshal([]byte(raw), &r); err != nil {
@@ -520,6 +513,19 @@ func orInt(v, d int) int {
 		return d
 	}
 	return v
+}
+
+// trimToJSON 剥掉模型在 JSON 前后加的杂物。
+// 有些模型会用 ```json 包裹，或在前面写一句「好的，以下是……」。
+func trimToJSON(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if i := strings.Index(raw, "{"); i > 0 {
+		raw = raw[i:]
+	}
+	if j := strings.LastIndex(raw, "}"); j >= 0 && j < len(raw)-1 {
+		raw = raw[:j+1]
+	}
+	return raw
 }
 
 // truncate 按字符数截断，不按字节。

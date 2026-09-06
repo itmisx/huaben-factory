@@ -3,6 +3,7 @@ package orchestr
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -365,9 +366,80 @@ func (r *Runner) runStoryboard(ctx context.Context, st *model.Story) error {
 	if st.Title != "" {
 		sb.Title = st.Title
 	}
-	assignVoices(sb, r.providers().TTSVoice)
+	r.assignVoicesWithModel(ctx, sb, r.providers().TTSVoice)
 	st.Storyboard = sb
 	return nil
+}
+
+// assignVoicesWithModel 先让编剧模型挑一轮，挑不动的再走本地规则。
+//
+// 为什么单开一次调用，而不是并进分镜那一次：分镜是整条链路最脆弱的一步，
+// 在它的 JSON 里再加字段，一旦模型把 voice_id 写错，触发的是**整份剧本重生成**
+// ——为了选音色赔上几分钟和一次完整创作。单开一次则输入只有一张小表、
+// 输出只有几个 ID，失败了退回 Pick() 即可，剧本一个字都不动。
+//
+// 模型只有提议权：返回的 ID 必须在目录里、不得重复、不得撞旁白，
+// 任何一条不满足就丢弃该条，交还给 Pick()。这与提示词那边同一个路子——
+// 模型给素材，规则由代码保证。
+func (r *Runner) assignVoicesWithModel(ctx context.Context, sb *model.Storyboard, narrator string) {
+	if sb == nil {
+		return
+	}
+	var pending []model.Character
+	for _, c := range sb.Characters {
+		if c.VoiceID == "" {
+			pending = append(pending, c)
+		}
+	}
+	if len(pending) == 0 {
+		assignVoices(sb, narrator)
+		return
+	}
+
+	picks, err := r.providers().Text.SelectVoices(ctx, pending, voiceOptions())
+	if err != nil {
+		// 不上报也不重试：这一步失败对用户毫无影响，本地匹配照常给出结果
+		slog.Info("模型选音色未成功，退回本地匹配", "err", err)
+	}
+
+	if len(picks) > 0 {
+		taken := map[string]bool{}
+		if narrator != "" {
+			taken[narrator] = true
+		}
+		for _, c := range sb.Characters {
+			if c.VoiceID != "" {
+				taken[c.VoiceID] = true
+			}
+		}
+		for i := range sb.Characters {
+			c := &sb.Characters[i]
+			if c.VoiceID != "" {
+				continue
+			}
+			id := picks[c.ID]
+			// 三道校验：目录里有、没被占、不是旁白那把
+			if id == "" || taken[id] || !ttsprov.Known(id) {
+				continue
+			}
+			c.VoiceID = id
+			taken[id] = true
+		}
+	}
+	// 模型没覆盖到的、以及被校验刷掉的，一律回到本地规则
+	assignVoices(sb, narrator)
+}
+
+// voiceOptions 把预置目录转成编剧包能接受的形状。
+func voiceOptions() []textprov.VoiceOption {
+	all := ttsprov.Catalog()
+	out := make([]textprov.VoiceOption, 0, len(all))
+	for _, v := range all {
+		out = append(out, textprov.VoiceOption{
+			ID: v.ID, Name: v.Name, Gender: v.Gender, Age: v.Age, Traits: v.Traits,
+		})
+	}
+	return out
 }
 
 // assignVoices 依角色的择音线索，从预置目录里各配一把音色。

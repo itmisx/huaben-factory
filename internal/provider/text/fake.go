@@ -190,3 +190,11 @@ func orDefault(v, d string) string {
 	}
 	return v
 }
+
+// SelectVoices 恒不作为：演示模式不联网，音色一律交给本地规则匹配。
+//
+// 返回 nil 而不是随手编一份映射，是为了让 make demo 走的正是「模型不可用时」
+// 那条兜底路径——它才是最需要保证跑得通的一条。
+func (f *Fake) SelectVoices(context.Context, []model.Character, []VoiceOption) (map[string]string, error) {
+	return nil, nil
+}
