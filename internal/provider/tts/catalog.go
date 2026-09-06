@@ -244,15 +244,3 @@ func Pick(h Hint, used map[string]bool, key string) VoiceInfo {
 	_, _ = hsh.Write([]byte(key))
 	return best[int(hsh.Sum32())%len(best)].v
 }
-
-// Known 判断音色 ID 是否在预置目录内。
-// 模型挑出来的 ID 必须过这一关——它一定会编，而编出来的 ID 只会在配音那步
-// 由服务端报「音色不存在」，那时整格已经白跑。
-func Known(id string) bool {
-	for _, v := range catalog {
-		if v.ID == id {
-			return true
-		}
-	}
-	return false
-}
